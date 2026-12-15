@@ -273,14 +273,14 @@ export default function StudentManagement() {
     }
   };
 
-  const handleDeactivate = async (studentId, studentName) => {
-    if (!window.confirm(`Are you sure you want to deactivate student ${studentName}?`)) return;
+  const handleDelete = async (studentId, studentName) => {
+    if (!window.confirm(`Are you sure you want to permanently delete student ${studentName}? This will remove their profile, face data, and attendance records completely.`)) return;
     try {
       await api.delete(`/students/${studentId}`);
-      showSuccess(`Student ${studentName} deactivated.`);
+      showSuccess(`Student ${studentName} deleted completely.`);
       fetchData();
     } catch (err) {
-      showError(err.response?.data?.message || 'Failed to deactivate student.');
+      showError(err.response?.data?.message || 'Failed to delete student.');
     }
   };
 
@@ -422,10 +422,10 @@ export default function StudentManagement() {
                           <Edit2 size={14} />
                         </button>
                         <button
-                          onClick={() => handleDeactivate(stu.id, stu.full_name)}
+                          onClick={() => handleDelete(stu.id, stu.full_name)}
                           className="btn btn-danger btn-sm"
                           style={{ padding: '4px 8px' }}
-                          title="Deactivate Student"
+                          title="Delete Student Completely"
                         >
                           <Trash2 size={14} />
                         </button>

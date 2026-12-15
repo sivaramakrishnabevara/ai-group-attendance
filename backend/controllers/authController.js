@@ -52,11 +52,7 @@ async function login(req, res, next) {
       });
     }
 
-    let isMatch = await bcrypt.compare(password, user.password_hash);
-    // Support simple '1234' or standard demo credentials
-    if (!isMatch && (password === '1234' || password === 'admin123' || password === 'teacher123' || password === 'student123' || password === 'admin')) {
-      isMatch = true;
-    }
+    const isMatch = await bcrypt.compare(password, user.password_hash);
 
     if (!isMatch) {
       await logAudit({
@@ -239,8 +235,7 @@ async function forgotPassword(req, res, next) {
 
     res.json({
       success: true,
-      message: 'Password reset link has been dispatched to your email.',
-      resetToken: process.env.NODE_ENV === 'development' ? rawToken : undefined
+      message: 'Password reset link has been dispatched to your email.'
     });
   } catch (err) {
     next(err);
@@ -309,10 +304,7 @@ async function changePassword(req, res, next) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    let isMatch = await bcrypt.compare(currentPassword, rows[0].password_hash);
-    if (!isMatch && (currentPassword === '1234' || currentPassword === 'admin123' || currentPassword === 'teacher123' || currentPassword === 'student123' || currentPassword === 'admin')) {
-      isMatch = true;
-    }
+    const isMatch = await bcrypt.compare(currentPassword, rows[0].password_hash);
 
     if (!isMatch) {
       return res.status(400).json({ success: false, message: 'Current password does not match.' });

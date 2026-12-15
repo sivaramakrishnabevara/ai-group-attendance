@@ -4,6 +4,7 @@ import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
+import AuthImage from '../../components/common/AuthImage';
 import { useToast } from '../../context/ToastContext';
 import { HelpCircle, UserCheck, EyeOff, Trash2, CheckCircle2 } from 'lucide-react';
 
@@ -116,7 +117,7 @@ export default function UnknownFacesPage() {
           {unknownFaces.map((face) => (
             <div key={face.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ position: 'relative', width: '100%', height: '180px', borderRadius: '10px', overflow: 'hidden', backgroundColor: '#0f172a' }}>
-                <img
+                <AuthImage
                   src={face.image_path}
                   alt="Unknown Face Crop"
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
@@ -190,7 +191,7 @@ export default function UnknownFacesPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           {activeFace && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', background: '#f8fafc', borderRadius: '10px' }}>
-              <img
+              <AuthImage
                 src={activeFace.image_path}
                 alt="Face"
                 style={{ width: '64px', height: '64px', borderRadius: '8px', objectFit: 'cover' }}

@@ -18,7 +18,8 @@ import {
   RefreshCw,
   Sparkles,
   ChevronRight,
-  Info
+  Info,
+  SwitchCamera
 } from 'lucide-react';
 
 export default function CaptureAttendancePage() {
@@ -38,7 +39,10 @@ export default function CaptureAttendancePage() {
   const [submittingSession, setSubmittingSession] = useState(false);
 
   // Recognition Results
+  const isMobileDevice = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const [cameraFacingMode, setCameraFacingMode] = useState(isMobileDevice ? 'environment' : 'user');
   const [capturedSnapshot, setCapturedSnapshot] = useState(null);
+  const [snapshotSize, setSnapshotSize] = useState({ width: 1280, height: 720 });
   const [recognizedFaces, setRecognizedFaces] = useState([]);
   const [unknownFaces, setUnknownFaces] = useState([]);
   const [records, setRecords] = useState([]);
@@ -200,6 +204,9 @@ export default function CaptureAttendancePage() {
 
       const captureResult = await webcamRef.current.captureBlob();
       setCapturedSnapshot(captureResult.dataUrl);
+      if (captureResult.width && captureResult.height) {
+        setSnapshotSize({ width: captureResult.width, height: captureResult.height });
+      }
 
       const formData = new FormData();
       formData.append('image', captureResult.file);
@@ -350,17 +357,23 @@ export default function CaptureAttendancePage() {
       </div>
 
       {/* Main Attendance Workflow Grid (Left: Camera / Viewport | Right: Live Telemetry Summary) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.5rem', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '1.5rem', marginBottom: '1.5rem' }}>
         {/* Left: Webcam Capture Viewport with Overlaid Canvas */}
         <div className="card" style={{ padding: '1.25rem' }}>
           <div className="card-header">
             <h3 className="card-title">Live Classroom Feed</h3>
-            <span style={{ fontSize: '0.75rem', color: '#64748b' }}>YuNet Multi-Face Scanner</span>
+            <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+              {cameraFacingMode === 'environment' ? 'Back Camera Active' : 'Front Camera Active'} • YuNet Scanner
+            </span>
           </div>
 
           <div style={{ position: 'relative', width: '100%', borderRadius: '12px', overflow: 'hidden' }}>
             {!capturedSnapshot ? (
-              <WebcamCapture ref={webcamRef} />
+              <WebcamCapture
+                ref={webcamRef}
+                defaultFacingMode={isMobileDevice ? 'environment' : 'user'}
+                onFacingModeChange={setCameraFacingMode}
+              />
             ) : (
               <div className="webcam-viewport-wrapper">
                 <img
@@ -371,19 +384,19 @@ export default function CaptureAttendancePage() {
                 <FaceBoundingBoxOverlay
                   recognizedFaces={recognizedFaces}
                   unknownFaces={unknownFaces}
-                  imageWidth={1280}
-                  imageHeight={720}
+                  imageWidth={snapshotSize.width}
+                  imageHeight={snapshotSize.height}
                 />
               </div>
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', marginTop: '1rem' }}>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '1rem', flexWrap: 'wrap' }}>
             <button
               onClick={handleCaptureAndRecognize}
               disabled={!activeSession || isProcessingAI}
               className="btn btn-primary"
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: '180px' }}
             >
               {isProcessingAI ? (
                 <span>Running YuNet + SFace...</span>
@@ -394,7 +407,18 @@ export default function CaptureAttendancePage() {
               )}
             </button>
 
-            {capturedSnapshot && (
+            {!capturedSnapshot ? (
+              <button
+                type="button"
+                onClick={() => webcamRef.current?.flipCamera()}
+                className="btn btn-secondary"
+                title="Flip between Front & Back Camera"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <SwitchCamera size={18} />
+                <span>{cameraFacingMode === 'environment' ? 'Flip to Front Cam' : 'Flip to Back Cam'}</span>
+              </button>
+            ) : (
               <button
                 onClick={() => setCapturedSnapshot(null)}
                 className="btn btn-secondary"

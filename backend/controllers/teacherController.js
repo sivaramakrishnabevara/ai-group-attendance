@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const { logAudit } = require('../middleware/auditMiddleware');
+const { deleteUploadedFiles } = require('../utils/fileCleanup');
 
 async function getAllTeachers(req, res, next) {
   try {
@@ -298,28 +299,70 @@ async function updateTeacher(req, res, next) {
 }
 
 async function deactivateTeacher(req, res, next) {
+  const connection = await db.getConnection();
   try {
     const { id } = req.params;
-    const [teachers] = await db.query('SELECT user_id FROM teachers WHERE id = ?', [id]);
+    await connection.beginTransaction();
+
+    const [teachers] = await connection.query(
+      `SELECT t.id, t.user_id, t.employee_id, u.full_name, u.profile_image
+       FROM teachers t
+       JOIN users u ON t.user_id = u.id
+       WHERE t.id = ? LIMIT 1`,
+      [id]
+    );
+
     if (teachers.length === 0) {
+      await connection.rollback();
       return res.status(404).json({ success: false, message: 'Teacher not found.' });
     }
 
-    await db.query('UPDATE teachers SET is_active = FALSE WHERE id = ?', [id]);
-    await db.query('UPDATE users SET is_active = FALSE WHERE id = ?', [teachers[0].user_id]);
+    const teacher = teachers[0];
+
+    // Collect any uploaded files associated with sessions created by this teacher
+    const [sessionRows] = await connection.query(
+      'SELECT id, capture_image FROM attendance_sessions WHERE teacher_id = ?',
+      [id]
+    );
+    const sessionIds = sessionRows.map((s) => s.id);
+    const filesToDelete = [
+      ...sessionRows.map((s) => s.capture_image),
+      teacher.profile_image
+    ];
+
+    if (sessionIds.length > 0) {
+      const [unknownRows] = await connection.query(
+        'SELECT image_path FROM unknown_faces WHERE session_id IN (?)',
+        [sessionIds]
+      );
+      filesToDelete.push(...unknownRows.map((u) => u.image_path));
+      // Remove sessions referencing this teacher (fk_sessions_teacher is ON DELETE RESTRICT)
+      await connection.query('DELETE FROM attendance_sessions WHERE teacher_id = ?', [id]);
+    }
+
+    // Delete teacher record (cascades to teacher_classes, teacher_subjects)
+    await connection.query('DELETE FROM teachers WHERE id = ?', [id]);
+    // Delete corresponding user account (cascades to notifications, password_resets)
+    await connection.query('DELETE FROM users WHERE id = ?', [teacher.user_id]);
+
+    await connection.commit();
+    deleteUploadedFiles(filesToDelete);
 
     await logAudit({
       userId: req.user.id,
-      action: 'TEACHER_DEACTIVATED',
+      action: 'TEACHER_DELETED',
       entityType: 'TEACHER',
       entityId: id,
-      description: `Deactivated teacher ID ${id}`,
+      description: `Permanently deleted teacher ${teacher.full_name} (${teacher.employee_id})`,
       req
     });
 
-    res.json({ success: true, message: 'Teacher deactivated successfully.' });
+    res.json({ success: true, message: 'Teacher permanently deleted.' });
   } catch (err) {
+    await connection.rollback();
     next(err);
+  } finally {
+    connection.release();
   }
 }
 

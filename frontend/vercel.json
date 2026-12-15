@@ -10,6 +10,10 @@
             "destination": "https://rut-gigahertz-charity.ngrok-free.dev/api/:path*"
         },
         {
+            "source": "/uploads/:path*",
+            "destination": "https://rut-gigahertz-charity.ngrok-free.dev/uploads/:path*"
+        },
+        {
             "source": "/(.*)",
             "destination": "/index.html"
         }

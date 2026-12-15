@@ -4,6 +4,7 @@ const db = require('../config/db');
 const { logAudit } = require('../middleware/auditMiddleware');
 const aiService = require('../services/aiService');
 const { createNotification } = require('../services/notificationService');
+const { deleteUploadedFiles } = require('../utils/fileCleanup');
 
 const VALID_POSES = {
   1: 'natural_front',
@@ -108,6 +109,13 @@ async function getStudentById(req, res, next) {
     }
 
     const student = students[0];
+
+    if (req.user && req.user.role === 'STUDENT' && student.user_id !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. You may only view your own student profile.'
+      });
+    }
 
     // Attendance stats
     const [[stats]] = await db.query(
@@ -365,29 +373,57 @@ async function updateStudent(req, res, next) {
 }
 
 async function deactivateStudent(req, res, next) {
+  const connection = await db.getConnection();
   try {
     const { id } = req.params;
-    const [students] = await db.query('SELECT user_id FROM students WHERE id = ?', [id]);
+    await connection.beginTransaction();
+
+    const [students] = await connection.query(
+      `SELECT s.id, s.user_id, s.student_id, u.full_name, u.profile_image
+       FROM students s
+       JOIN users u ON s.user_id = u.id
+       WHERE s.id = ? LIMIT 1`,
+      [id]
+    );
+
     if (students.length === 0) {
+      await connection.rollback();
       return res.status(404).json({ success: false, message: 'Student not found.' });
     }
 
-    const userId = students[0].user_id;
-    await db.query('UPDATE students SET is_active = FALSE WHERE id = ?', [id]);
-    await db.query('UPDATE users SET is_active = FALSE WHERE id = ?', [userId]);
+    const student = students[0];
+    const [faceRows] = await connection.query(
+      'SELECT image_path FROM face_embeddings WHERE student_id = ?',
+      [id]
+    );
+    const filesToDelete = [
+      ...faceRows.map((r) => r.image_path),
+      student.profile_image
+    ];
+
+    // Delete student record (cascades to class_students, student_face_profiles, face_embeddings, attendance_records)
+    await connection.query('DELETE FROM students WHERE id = ?', [id]);
+    // Delete corresponding user account (cascades to notifications, password_resets; audit_logs user_id set NULL)
+    await connection.query('DELETE FROM users WHERE id = ?', [student.user_id]);
+
+    await connection.commit();
+    deleteUploadedFiles(filesToDelete);
 
     await logAudit({
       userId: req.user.id,
-      action: 'STUDENT_DEACTIVATED',
+      action: 'STUDENT_DELETED',
       entityType: 'STUDENT',
       entityId: id,
-      description: `Deactivated student ID ${id}`,
+      description: `Permanently deleted student ${student.full_name} (${student.student_id})`,
       req
     });
 
-    res.json({ success: true, message: 'Student successfully deactivated.' });
+    res.json({ success: true, message: 'Student permanently deleted.' });
   } catch (err) {
+    await connection.rollback();
     next(err);
+  } finally {
+    connection.release();
   }
 }
 

@@ -130,14 +130,14 @@ export default function TeacherManagement() {
     }
   };
 
-  const handleDeactivate = async (id, name) => {
-    if (!window.confirm(`Deactivate teacher ${name}?`)) return;
+  const handleDelete = async (id, name) => {
+    if (!window.confirm(`Permanently delete teacher ${name}? This will completely remove their account and associated sessions.`)) return;
     try {
       await api.delete(`/teachers/${id}`);
-      showSuccess(`Teacher ${name} deactivated.`);
+      showSuccess(`Teacher ${name} deleted completely.`);
       fetchData();
     } catch (err) {
-      showError(err.response?.data?.message || 'Failed to deactivate teacher.');
+      showError(err.response?.data?.message || 'Failed to delete teacher.');
     }
   };
 
@@ -240,10 +240,10 @@ export default function TeacherManagement() {
                         <Edit2 size={14} />
                       </button>
                       <button
-                        onClick={() => handleDeactivate(t.id, t.full_name)}
+                        onClick={() => handleDelete(t.id, t.full_name)}
                         className="btn btn-danger btn-sm"
                         style={{ padding: '4px 8px' }}
-                        title="Deactivate Teacher"
+                        title="Delete Teacher Completely"
                       >
                         <Trash2 size={14} />
                       </button>

@@ -1,6 +1,12 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('path');
+const fs = require('fs');
 const bcrypt = require('bcryptjs');
+require('dotenv').config({ path: path.join(__dirname, '../.env') });
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = 'test_only_ephemeral_jwt_secret_for_unit_tests_2026';
+}
 const { signToken, verifyToken } = require('../utils/jwt');
 const aiService = require('../services/aiService');
 

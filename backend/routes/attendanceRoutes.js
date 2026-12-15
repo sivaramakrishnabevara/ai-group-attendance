@@ -5,9 +5,9 @@ const { authenticate } = require('../middleware/authMiddleware');
 const { requireRole } = require('../middleware/roleMiddleware');
 const { uploadAttendance } = require('../middleware/uploadMiddleware');
 
-router.get('/sessions', authenticate, attendanceController.getAllSessions);
+router.get('/sessions', authenticate, requireRole('ADMIN', 'TEACHER'), attendanceController.getAllSessions);
 router.post('/sessions', authenticate, requireRole('ADMIN', 'TEACHER'), attendanceController.createSession);
-router.get('/sessions/:id', authenticate, attendanceController.getSessionDetails);
+router.get('/sessions/:id', authenticate, requireRole('ADMIN', 'TEACHER'), attendanceController.getSessionDetails);
 
 router.post(
   '/sessions/:sessionId/capture',

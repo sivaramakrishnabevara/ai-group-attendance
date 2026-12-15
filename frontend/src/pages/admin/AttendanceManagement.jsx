@@ -6,6 +6,7 @@ import Modal from '../../components/common/Modal';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
 import FaceBoundingBoxOverlay from '../../components/webcam/FaceBoundingBoxOverlay';
+import AuthImage from '../../components/common/AuthImage';
 import { useToast } from '../../context/ToastContext';
 import {
   CalendarCheck,
@@ -253,7 +254,7 @@ export default function AttendanceManagement() {
                       backgroundColor: '#0f172a',
                       maxHeight: '340px'
                     }}>
-                      <img
+                      <AuthImage
                         src={sessionDetails.session.capture_image}
                         alt="Classroom Capture"
                         style={{ width: '100%', height: 'auto', maxHeight: '340px', objectFit: 'contain', display: 'block' }}
