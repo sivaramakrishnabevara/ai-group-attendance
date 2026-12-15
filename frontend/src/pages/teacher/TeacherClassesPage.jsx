@@ -12,17 +12,10 @@ export default function TeacherClassesPage() {
   useEffect(() => {
     async function fetchClasses() {
       try {
-        let list = [];
-        try {
-          const res = await api.get('/teachers/my-classes');
-          if (res.data?.success && res.data.data?.length > 0) list = res.data.data;
-        } catch {}
-
-        if (list.length === 0) {
-          const resAll = await api.get('/classes');
-          if (resAll.data?.success) list = resAll.data.data;
+        const res = await api.get('/teachers/my-classes');
+        if (res.data?.success) {
+          setClasses(res.data.data || []);
         }
-        setClasses(list);
       } finally {
         setLoading(false);
       }
@@ -44,7 +37,7 @@ export default function TeacherClassesPage() {
       ) : classes.length === 0 ? (
         <EmptyState title="No Assigned Classes" message="Your account is not currently assigned to any classroom sections." />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '1.25rem' }}>
           {classes.map((c) => (
             <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

@@ -481,8 +481,8 @@ async function getMyClasses(req, res, next) {
       classes = assigned;
     }
 
-    // Fallback if admin or if no specific classes assigned yet
-    if (classes.length === 0) {
+    // Fallback ONLY for ADMIN (teachers must strictly see only their assigned classes)
+    if (req.user.role === 'ADMIN' && classes.length === 0) {
       const [allClasses] = await db.query(
         `SELECT c.id, c.class_name, c.section, c.academic_year, c.semester,
                 COUNT(DISTINCT cs.student_id) AS student_count
@@ -522,8 +522,8 @@ async function getMySubjects(req, res, next) {
       subjects = assigned;
     }
 
-    // Fallback if admin or if no specific subjects assigned yet
-    if (subjects.length === 0) {
+    // Fallback ONLY for ADMIN (teachers must strictly see only their assigned subjects)
+    if (req.user.role === 'ADMIN' && subjects.length === 0) {
       const [allSubjects] = await db.query(
         `SELECT s.id, s.subject_code, s.subject_name, s.description
          FROM subjects s

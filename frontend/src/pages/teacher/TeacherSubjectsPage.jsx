@@ -12,17 +12,10 @@ export default function TeacherSubjectsPage() {
   useEffect(() => {
     async function fetchSubjects() {
       try {
-        let list = [];
-        try {
-          const res = await api.get('/teachers/my-subjects');
-          if (res.data?.success && res.data.data?.length > 0) list = res.data.data;
-        } catch {}
-
-        if (list.length === 0) {
-          const resAll = await api.get('/subjects');
-          if (resAll.data?.success) list = resAll.data.data;
+        const res = await api.get('/teachers/my-subjects');
+        if (res.data?.success) {
+          setSubjects(res.data.data || []);
         }
-        setSubjects(list);
       } finally {
         setLoading(false);
       }
@@ -44,7 +37,7 @@ export default function TeacherSubjectsPage() {
       ) : subjects.length === 0 ? (
         <EmptyState title="No Assigned Subjects" message="You have no courses mapped to your faculty profile." />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '1.25rem' }}>
           {subjects.map((s) => (
             <div key={s.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

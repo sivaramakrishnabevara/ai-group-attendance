@@ -80,7 +80,7 @@ export default function StudentManagement() {
     try {
       const [resStu, resCls] = await Promise.all([
         api.get('/students', { params: { search, classId: selectedClassId } }),
-        api.get('/classes')
+        api.get(isAdmin ? '/classes' : '/teachers/my-classes')
       ]);
       if (resStu.data && resStu.data.success) {
         setStudents(resStu.data.data);

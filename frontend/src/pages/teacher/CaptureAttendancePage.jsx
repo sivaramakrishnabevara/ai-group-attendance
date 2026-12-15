@@ -8,6 +8,7 @@ import StatCard from '../../components/common/StatCard';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   Camera,
   CheckCircle2,
@@ -27,6 +28,7 @@ export default function CaptureAttendancePage() {
   const navigate = useNavigate();
   const webcamRef = useRef(null);
   const { showSuccess, showError, showInfo } = useToast();
+  const { isAdmin } = useAuth();
 
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -61,32 +63,31 @@ export default function CaptureAttendancePage() {
         let classesData = [];
         let subjectsData = [];
 
-        // 1. Try teacher-specific assignments
+        // 1. Load teacher-specific assigned classes & subjects
         try {
           const [resC, resS] = await Promise.all([
             api.get('/teachers/my-classes'),
             api.get('/teachers/my-subjects')
           ]);
-          if (resC.data?.success && resC.data.data?.length > 0) {
-            classesData = resC.data.data;
+          if (resC.data?.success) {
+            classesData = resC.data.data || [];
           }
-          if (resS.data?.success && resS.data.data?.length > 0) {
-            subjectsData = resS.data.data;
+          if (resS.data?.success) {
+            subjectsData = resS.data.data || [];
           }
         } catch {
-          // fallback to public/admin catalog
+          // ignore
         }
 
-        // 2. Fallback to all classes if empty
-        if (classesData.length === 0) {
+        // 2. Fallback to all catalog ONLY when logged in as ADMIN
+        if (isAdmin && classesData.length === 0) {
           try {
             const resAllC = await api.get('/classes');
             if (resAllC.data?.success) classesData = resAllC.data.data;
           } catch {}
         }
 
-        // 3. Fallback to all subjects if empty
-        if (subjectsData.length === 0) {
+        if (isAdmin && subjectsData.length === 0) {
           try {
             const resAllS = await api.get('/subjects');
             if (resAllS.data?.success) subjectsData = resAllS.data.data;
@@ -306,15 +307,19 @@ export default function CaptureAttendancePage() {
             <label className="form-label">Select Cohort / Class</label>
             <select
               value={selectedClassId}
-              disabled={!!activeSession}
+              disabled={!!activeSession || classes.length === 0}
               onChange={(e) => setSelectedClassId(e.target.value)}
               className="form-select"
             >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.class_name} ({c.section})
-                </option>
-              ))}
+              {classes.length === 0 ? (
+                <option value="">No assigned classes</option>
+              ) : (
+                classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.class_name} ({c.section})
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -322,20 +327,29 @@ export default function CaptureAttendancePage() {
             <label className="form-label">Select Course / Subject</label>
             <select
               value={selectedSubjectId}
-              disabled={!!activeSession}
+              disabled={!!activeSession || subjects.length === 0}
               onChange={(e) => setSelectedSubjectId(e.target.value)}
               className="form-select"
             >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.subject_code} - {s.subject_name}
-                </option>
-              ))}
+              {subjects.length === 0 ? (
+                <option value="">No assigned subjects</option>
+              ) : (
+                subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.subject_code} - {s.subject_name}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
           {!activeSession ? (
-            <button onClick={handleStartSession} className="btn btn-primary" style={{ height: '42px' }}>
+            <button
+              onClick={handleStartSession}
+              disabled={classes.length === 0 || subjects.length === 0}
+              className="btn btn-primary"
+              style={{ height: '42px' }}
+            >
               <Camera size={18} /> Initialize Session
             </button>
           ) : (

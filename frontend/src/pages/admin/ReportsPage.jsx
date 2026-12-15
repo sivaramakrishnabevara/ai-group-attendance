@@ -5,6 +5,7 @@ import Badge from '../../components/common/Badge';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   Download,
   Filter,
@@ -48,10 +49,14 @@ export default function ReportsPage() {
   const [status, setStatus] = useState('');
   const [studentId, setStudentId] = useState(initialStudentId);
   const { showError, showSuccess } = useToast();
+  const { isAdmin } = useAuth();
 
   const fetchFilters = async () => {
     try {
-      const [resC, resS] = await Promise.all([api.get('/classes'), api.get('/subjects')]);
+      const [resC, resS] = await Promise.all([
+        api.get(isAdmin ? '/classes' : '/teachers/my-classes'),
+        api.get(isAdmin ? '/subjects' : '/teachers/my-subjects')
+      ]);
       if (resC.data && resC.data.success) setClasses(resC.data.data);
       if (resS.data && resS.data.success) setSubjects(resS.data.data);
     } catch {

@@ -17,7 +17,7 @@ async function createSession(req, res, next) {
       });
     }
 
-    // Determine teacher ID
+    // Determine teacher ID and enforce class/subject assignment for TEACHER role
     let teacherId = null;
     if (req.user.role === 'TEACHER') {
       const [tRows] = await db.query('SELECT id FROM teachers WHERE user_id = ?', [req.user.id]);
@@ -25,6 +25,21 @@ async function createSession(req, res, next) {
         return res.status(403).json({ success: false, message: 'Teacher profile not found for user.' });
       }
       teacherId = tRows[0].id;
+
+      const [[assignedClass]] = await db.query(
+        'SELECT id FROM teacher_classes WHERE teacher_id = ? AND class_id = ? LIMIT 1',
+        [teacherId, classId]
+      );
+      const [[assignedSubject]] = await db.query(
+        'SELECT id FROM teacher_subjects WHERE teacher_id = ? AND subject_id = ? LIMIT 1',
+        [teacherId, subjectId]
+      );
+      if (!assignedClass || !assignedSubject) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are only authorized to take attendance for classes and subjects assigned to you by the Administrator.'
+        });
+      }
     } else if (req.body.teacherId) {
       teacherId = req.body.teacherId;
     } else {

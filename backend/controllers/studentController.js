@@ -14,6 +14,18 @@ const VALID_POSES = {
   5: 'natural_front'
 };
 
+async function isClassAssignedToTeacher(userId, classId) {
+  const [[row]] = await db.query(
+    `SELECT tc.id
+     FROM teacher_classes tc
+     JOIN teachers t ON tc.teacher_id = t.id
+     WHERE t.user_id = ? AND tc.class_id = ?
+     LIMIT 1`,
+    [userId, classId]
+  );
+  return Boolean(row);
+}
+
 async function getAllStudents(req, res, next) {
   try {
     const { search, classId, status } = req.query;
@@ -67,6 +79,20 @@ async function getAllStudents(req, res, next) {
     if (status !== undefined && status !== '') {
       query += ` AND s.is_active = ?`;
       params.push(status === 'true' || status === '1');
+    }
+
+    if (req.user && req.user.role === 'TEACHER') {
+      query += ` AND (s.class_id IN (
+        SELECT tc.class_id FROM teacher_classes tc
+        JOIN teachers t ON tc.teacher_id = t.id
+        WHERE t.user_id = ?
+      ) OR s.id IN (
+        SELECT cs.student_id FROM class_students cs
+        JOIN teacher_classes tc ON cs.class_id = tc.class_id
+        JOIN teachers t ON tc.teacher_id = t.id
+        WHERE t.user_id = ? AND cs.is_active = TRUE
+      ))`;
+      params.push(req.user.id, req.user.id);
     }
 
     query += ` ORDER BY s.id DESC`;
@@ -183,6 +209,17 @@ async function createStudent(req, res, next) {
         success: false,
         message: 'Full Name, Email, Student ID, and Class are required fields.'
       });
+    }
+
+    if (req.user && req.user.role === 'TEACHER') {
+      const assigned = await isClassAssignedToTeacher(req.user.id, classId);
+      if (!assigned) {
+        await connection.rollback();
+        return res.status(403).json({
+          success: false,
+          message: 'You may only enroll students into classes assigned to you.'
+        });
+      }
     }
 
     // Check email uniqueness
@@ -305,6 +342,17 @@ async function updateStudent(req, res, next) {
       return res.status(404).json({ success: false, message: 'Student record not found.' });
     }
     const { user_id, class_id: oldClassId } = students[0];
+
+    if (req.user && req.user.role === 'TEACHER') {
+      const canEditOld = await isClassAssignedToTeacher(req.user.id, oldClassId);
+      const canAssignNew = classId ? await isClassAssignedToTeacher(req.user.id, classId) : true;
+      if (!canEditOld || !canAssignNew) {
+        return res.status(403).json({
+          success: false,
+          message: 'You may only edit students in classes assigned to you.'
+        });
+      }
+    }
 
     // Update user info
     if (fullName !== undefined || phone !== undefined || isActive !== undefined) {
