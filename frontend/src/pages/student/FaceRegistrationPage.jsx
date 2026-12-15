@@ -165,12 +165,7 @@ export default function FaceRegistrationPage() {
       </div>
 
       {/* 5-Step Progress Stepper */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(5, 1fr)',
-        gap: '8px',
-        marginBottom: '1.75rem'
-      }}>
+      <div className="face-stepper-grid">
         {ENROLLMENT_STEPS.map((s, idx) => {
           const isDone = enrolledSteps[idx];
           const isCurrent = currentStepIndex === idx;
@@ -230,7 +225,7 @@ export default function FaceRegistrationPage() {
       </div>
 
       {/* Main Enrollment Stage */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
         {/* Left: Camera Feed with Oval Guide */}
         <div className="card" style={{ padding: '1.25rem' }}>
           <div className="card-header">

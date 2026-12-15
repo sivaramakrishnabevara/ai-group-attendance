@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 
@@ -84,6 +84,32 @@ function RootRedirect() {
 }
 
 export default function App() {
+  // Disable right-click context menu and browser inspect shortcuts
+  useEffect(() => {
+    const handleContextMenu = (e) => {
+      e.preventDefault();
+    };
+
+    const handleKeyDown = (e) => {
+      const key = (e.key || '').toUpperCase();
+      if (
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'J', 'C'].includes(key)) ||
+        ((e.ctrlKey || e.metaKey) && e.altKey && ['I', 'J', 'C'].includes(key)) ||
+        ((e.ctrlKey || e.metaKey) && key === 'U')
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
   return (
     <Routes>
       {/* Root redirect */}
@@ -116,7 +142,7 @@ export default function App() {
         <Route
           path="/admin/students"
           element={
-            <ProtectedRoute allowedRoles={['ADMIN']}>
+            <ProtectedRoute allowedRoles={['ADMIN', 'TEACHER']}>
               <StudentManagement />
             </ProtectedRoute>
           }
@@ -221,6 +247,14 @@ export default function App() {
           }
         />
         <Route
+          path="/teacher/students"
+          element={
+            <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
+              <StudentManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/teacher/classes"
           element={
             <ProtectedRoute allowedRoles={['TEACHER']}>
@@ -265,7 +299,7 @@ export default function App() {
         <Route
           path="/student/face-register"
           element={
-            <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN', 'TEACHER']}>
               <FaceRegistrationPage />
             </ProtectedRoute>
           }

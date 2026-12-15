@@ -256,7 +256,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Charts & Analytics Section */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
         {/* User Login Logs (Who Logged In) Card */}
         <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -469,19 +469,19 @@ export default function AdminDashboard() {
             <Badge status="ACTIVE" label="YuNet + SFace" />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: 600 }}>Face Detector</span>
               <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0f172a' }}>OpenCV YuNet ONNX (Multi-scale)</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: 600 }}>Feature Extractor</span>
               <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0f172a' }}>SFace 128D Normalized Embeddings</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: 600 }}>Face Matcher</span>
               <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0f172a' }}>Cosine Similarity (Threshold: 0.36)</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '0.875rem', color: '#64748b', fontWeight: 600 }}>Enrollment Policy</span>
               <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#059669' }}>5 Valid Multi-angle Facial Vectors</span>
             </div>
@@ -490,7 +490,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Two Column Section: Low Attendance Alert + Recent Sessions */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
         {/* Low Attendance Students Alert Card */}
         <div className="card">
           <div className="card-header">

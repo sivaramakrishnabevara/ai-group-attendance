@@ -19,22 +19,36 @@ async function login(req, res, next) {
 
     const input = rawInput.trim();
     const cleanLower = input.toLowerCase();
+    const requestedRole = req.body.role ? String(req.body.role).trim().toUpperCase() : '';
+    const validRoles = ['ADMIN', 'TEACHER', 'STUDENT'];
+    const roleFilter = validRoles.includes(requestedRole) ? requestedRole : null;
 
     // Query across email, teacher employee_id, student roll_number, student_id, or username "admin"
-    const [rows] = await db.query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.password_hash, u.role, u.profile_image, u.is_active,
-              t.employee_id, s.roll_number, s.student_id
-       FROM users u
-       LEFT JOIN teachers t ON u.id = t.user_id
-       LEFT JOIN students s ON u.id = s.user_id
-       WHERE LOWER(u.email) = ?
+    let userQuery = `
+      SELECT u.id, u.full_name, u.email, u.phone, u.password_hash, u.role, u.profile_image, u.is_active,
+             t.employee_id, s.roll_number, s.student_id
+      FROM users u
+      LEFT JOIN teachers t ON u.id = t.user_id
+      LEFT JOIN students s ON u.id = s.user_id
+      WHERE (
+          LOWER(u.email) = ?
           OR (LOWER(u.email) = 'admin@aigroup.com' AND ? = 'admin')
+          OR (u.role = 'ADMIN' AND ? = 'admin')
           OR LOWER(COALESCE(t.employee_id, '')) = ?
           OR LOWER(COALESCE(s.roll_number, '')) = ?
           OR LOWER(COALESCE(s.student_id, '')) = ?
-       LIMIT 1`,
-      [cleanLower, cleanLower, cleanLower, cleanLower, cleanLower]
-    );
+      )
+    `;
+    const queryParams = [cleanLower, cleanLower, cleanLower, cleanLower, cleanLower, cleanLower];
+
+    if (roleFilter) {
+      userQuery += ' AND u.role = ?';
+      queryParams.push(roleFilter);
+    }
+
+    userQuery += " ORDER BY (u.role = 'ADMIN') DESC, u.id ASC LIMIT 1";
+
+    const [rows] = await db.query(userQuery, queryParams);
 
     if (rows.length === 0) {
       return res.status(401).json({

@@ -68,20 +68,8 @@ export default function Navbar({ onToggleSidebar }) {
   };
 
   return (
-    <header style={{
-      height: 'var(--header-height)',
-      backgroundColor: '#ffffff',
-      borderBottom: '1px solid var(--border-light)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      padding: '0 1.5rem',
-      position: 'sticky',
-      top: 0,
-      zIndex: 100,
-      boxShadow: 'var(--shadow-xs)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+    <header className="navbar-header">
+      <div className="navbar-left">
         <button
           onClick={onToggleSidebar}
           style={{
@@ -99,42 +87,45 @@ export default function Navbar({ onToggleSidebar }) {
           <Menu size={22} />
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-          <img src="/logo.svg" alt="Logo" style={{ width: '32px', height: '32px' }} />
-          <span style={{ fontWeight: 800, fontSize: '1.125rem', color: '#0f172a', letterSpacing: '-0.02em' }}>
-            AI Attendance <span style={{ color: '#059669', fontSize: '0.75rem', fontWeight: 700, padding: '2px 6px', background: '#ecfdf5', borderRadius: '4px', border: '1px solid #a7f3d0' }}>PRO</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+          <img src="/logo.svg" alt="Logo" style={{ width: '30px', height: '30px', flexShrink: 0 }} />
+          <span className="navbar-brand-title">
+            AI Attendance <span className="navbar-brand-badge" style={{ color: '#059669', fontSize: '0.75rem', fontWeight: 700, padding: '2px 6px', background: '#ecfdf5', borderRadius: '4px', border: '1px solid #a7f3d0' }}>PRO</span>
           </span>
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+      <div className="navbar-right">
         {/* System Health Badge */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '4px 10px',
-          borderRadius: '9999px',
-          fontSize: '0.75rem',
-          fontWeight: 600,
-          background: healthStatus === 'healthy' ? '#ecfdf5' : healthStatus === 'degraded' ? '#fffbeb' : '#fef2f2',
-          color: healthStatus === 'healthy' ? '#065f46' : healthStatus === 'degraded' ? '#92400e' : '#991b1b',
-          border: `1px solid ${healthStatus === 'healthy' ? '#a7f3d0' : healthStatus === 'degraded' ? '#fde68a' : '#fecaca'}`
-        }}>
+        <div
+          title={healthStatus === 'healthy' ? 'AI & DB Online' : healthStatus === 'degraded' ? 'Service Degraded' : 'Backend Offline'}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '4px 10px',
+            borderRadius: '9999px',
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            background: healthStatus === 'healthy' ? '#ecfdf5' : healthStatus === 'degraded' ? '#fffbeb' : '#fef2f2',
+            color: healthStatus === 'healthy' ? '#065f46' : healthStatus === 'degraded' ? '#92400e' : '#991b1b',
+            border: `1px solid ${healthStatus === 'healthy' ? '#a7f3d0' : healthStatus === 'degraded' ? '#fde68a' : '#fecaca'}`
+          }}
+        >
           {healthStatus === 'healthy' ? (
             <>
               <CheckCircle size={14} color="#059669" />
-              <span>AI & DB Online</span>
+              <span className="navbar-health-text">AI & DB Online</span>
             </>
           ) : healthStatus === 'degraded' ? (
             <>
               <AlertTriangle size={14} color="#d97706" />
-              <span>Service Degraded</span>
+              <span className="navbar-health-text">Service Degraded</span>
             </>
           ) : (
             <>
               <AlertTriangle size={14} color="#dc2626" />
-              <span>Backend Offline</span>
+              <span className="navbar-health-text">Backend Offline</span>
             </>
           )}
         </div>
@@ -176,10 +167,10 @@ export default function Navbar({ onToggleSidebar }) {
         </Link>
 
         {/* User Profile Summary */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', paddingLeft: '0.5rem', borderLeft: '1px solid var(--border-light)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', paddingLeft: '0.5rem', borderLeft: '1px solid var(--border-light)' }}>
           <div style={{
-            width: '36px',
-            height: '36px',
+            width: '34px',
+            height: '34px',
             borderRadius: '50%',
             backgroundColor: '#059669',
             color: '#ffffff',
@@ -187,11 +178,12 @@ export default function Navbar({ onToggleSidebar }) {
             alignItems: 'center',
             justifyContent: 'center',
             fontWeight: 700,
-            fontSize: '0.875rem'
+            fontSize: '0.875rem',
+            flexShrink: 0
           }}>
             {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="navbar-user-text" style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', lineHeight: 1.2 }}>
               {user?.full_name || 'User'}
             </span>

@@ -38,8 +38,8 @@ export function AuthProvider({ children }) {
     verifyAuth();
   }, [token]);
 
-  const login = async (email, password) => {
-    const res = await api.post('/auth/login', { email, password });
+  const login = async (email, password, role) => {
+    const res = await api.post('/auth/login', { email, password, ...(role ? { role } : {}) });
     if (res.data && res.data.success) {
       const { token: jwtToken, user: userData } = res.data;
       setToken(jwtToken);

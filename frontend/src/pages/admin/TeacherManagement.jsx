@@ -359,7 +359,7 @@ export default function TeacherManagement() {
             <h4 style={{ fontSize: '0.9rem', fontWeight: 700, marginBottom: '0.5rem', color: '#0f172a' }}>
               Assign Classes (Webcam Attendance Access)
             </h4>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', maxHeight: '160px', overflowY: 'auto' }}>
+            <div className="responsive-form-grid" style={{ gap: '8px', maxHeight: '160px', overflowY: 'auto' }}>
               {classes.map((c) => {
                 const checked = assignedClassIds.includes(c.id);
                 return (
@@ -393,7 +393,7 @@ export default function TeacherManagement() {
             <h4 style={{ fontSize: '0.9rem', fontWeight: 700, marginBottom: '0.5rem', color: '#0f172a' }}>
               Assign Subjects
             </h4>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', maxHeight: '160px', overflowY: 'auto' }}>
+            <div className="responsive-form-grid" style={{ gap: '8px', maxHeight: '160px', overflowY: 'auto' }}>
               {subjects.map((s) => {
                 const checked = assignedSubjectIds.includes(s.id);
                 return (

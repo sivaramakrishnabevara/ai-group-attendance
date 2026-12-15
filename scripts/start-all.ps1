@@ -195,7 +195,18 @@ Write-Log '[4/5] Checking Frontend (Port 5173)...' 'Yellow'
 $frontendDir = Join-Path $RootDir 'frontend'
 
 if (Test-PortOpen -Port 5173) {
-    Write-Log 'Frontend is already running on port 5173. Skipping duplicate launch.' 'Green'
+    $isOurFrontend = $false
+    try {
+        $feCheck = Invoke-WebRequest -Uri 'http://127.0.0.1:5173' -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+        if ($feCheck.Content -like '*AI Group Attendance*') {
+            $isOurFrontend = $true
+        }
+    } catch {}
+    if ($isOurFrontend) {
+        Write-Log 'Frontend is already running on port 5173. Skipping duplicate launch.' 'Green'
+    } else {
+        Write-Log 'WARNING: Port 5173 is occupied by a different application. Local frontend cannot bind to 5173 until that process is stopped.' 'Yellow'
+    }
 } else {
     $feCmd = "title FRONTEND (React Vite :5173) && cd /d `"$frontendDir`" && npm run dev"
     $feProc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', $feCmd -PassThru

@@ -7,6 +7,7 @@ import LoadingSkeleton from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
 import WebcamCapture from '../../components/webcam/WebcamCapture';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   UserPlus,
   Search,
@@ -33,6 +34,7 @@ export default function StudentManagement() {
   const [search, setSearch] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('');
   const { showSuccess, showError } = useToast();
+  const { isAdmin } = useAuth();
 
   // Create / Edit Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -421,14 +423,16 @@ export default function StudentManagement() {
                         >
                           <Edit2 size={14} />
                         </button>
-                        <button
-                          onClick={() => handleDelete(stu.id, stu.full_name)}
-                          className="btn btn-danger btn-sm"
-                          style={{ padding: '4px 8px' }}
-                          title="Delete Student Completely"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            onClick={() => handleDelete(stu.id, stu.full_name)}
+                            className="btn btn-danger btn-sm"
+                            style={{ padding: '4px 8px' }}
+                            title="Delete Student Completely"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -524,8 +528,8 @@ export default function StudentManagement() {
         </div>
 
         {activeTab === 'details' ? (
-          <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
+          <form onSubmit={handleSave} className="responsive-form-grid">
+            <div className="form-group span-2-desktop">
               <label className="form-label">Full Name *</label>
               <input
                 type="text"
@@ -635,8 +639,8 @@ export default function StudentManagement() {
               />
             </div>
 
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
-              <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div className="form-group span-2-desktop">
+              <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
                 <span>Parent / Guardian Email (for Automated Absence Alerts)</span>
                 <span style={{ fontSize: '0.75rem', color: '#059669', fontWeight: 600 }}>Active Email Gateway</span>
               </label>

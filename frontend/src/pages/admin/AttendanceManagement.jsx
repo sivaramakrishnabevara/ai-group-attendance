@@ -117,7 +117,7 @@ export default function AttendanceManagement() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: selectedSession ? '360px 1fr' : '1fr', gap: '1.5rem', alignItems: 'start' }}>
+      <div className={`attendance-admin-grid ${selectedSession ? 'has-session' : ''}`}>
         {/* Left Column: Sessions List */}
         <div className="card" style={{ padding: '1.25rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>

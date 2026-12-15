@@ -46,6 +46,7 @@ export default function Sidebar({ isOpen, onCloseMobile }) {
     navItems = [
       { to: '/teacher/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/teacher/capture', label: 'Capture Attendance', icon: Camera },
+      { to: '/teacher/students', label: 'Students', icon: GraduationCap },
       { to: '/teacher/classes', label: 'My Classes', icon: School },
       { to: '/teacher/subjects', label: 'My Subjects', icon: BookOpen },
       { to: '/teacher/history', label: 'Attendance History', icon: History },

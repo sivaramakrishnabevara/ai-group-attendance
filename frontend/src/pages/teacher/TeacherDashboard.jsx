@@ -99,7 +99,7 @@ export default function TeacherDashboard() {
       </div>
 
       {/* Two Column Layout: Assigned Classes & Quick Action */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
         {/* Classes Card */}
         <div className="card">
           <div className="card-header">
@@ -122,6 +122,8 @@ export default function TeacherDashboard() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '10px',
                     background: '#ffffff'
                   }}
                 >
@@ -160,6 +162,8 @@ export default function TeacherDashboard() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '10px',
                     background: '#ffffff'
                   }}
                 >

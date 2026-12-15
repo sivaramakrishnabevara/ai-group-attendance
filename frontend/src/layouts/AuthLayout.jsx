@@ -4,7 +4,7 @@ import { Camera, ShieldCheck, Mail, BarChart3 } from 'lucide-react';
 
 export default function AuthLayout() {
   return (
-    <div style={{
+    <div className="auth-layout-root" style={{
       minHeight: '100vh',
       width: '100%',
       position: 'relative',
@@ -16,24 +16,26 @@ export default function AuthLayout() {
       backgroundPosition: 'center',
       backgroundRepeat: 'no-repeat',
       backgroundAttachment: 'fixed',
-      padding: '2.5rem 1.5rem',
-      boxSizing: 'border-box'
+      padding: '2rem 1rem',
+      boxSizing: 'border-box',
+      overflowX: 'hidden'
     }}>
-      <div style={{
+      <div className="auth-layout-container" style={{
         width: '100%',
         maxWidth: '1240px',
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: '3.5rem',
+        gap: '2.5rem',
         margin: '0 auto'
       }}>
         {/* Left Hero Side */}
-        <div style={{
-          flex: '1 1 500px',
+        <div className="auth-hero-col" style={{
+          flex: '1 1 320px',
+          minWidth: 0,
           color: '#ffffff',
-          padding: '1rem 0'
+          padding: '0.5rem 0'
         }}>
           {/* Top Pill */}
           <div style={{
@@ -79,12 +81,7 @@ export default function AuthLayout() {
           </p>
 
           {/* 4 Feature Highlights */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(90px, 1fr))',
-            gap: '1.25rem',
-            maxWidth: '560px'
-          }}>
+          <div className="auth-features-grid">
             <div className="auth-feature-box">
               <div className="auth-feature-icon-wrap">
                 <Camera size={26} color="#ffffff" strokeWidth={2.2} />
@@ -159,12 +156,38 @@ export default function AuthLayout() {
           text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
         }
         @media (max-width: 600px) {
+          .auth-features-grid {
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.875rem;
+          }
           .auth-feature-label {
             font-size: 0.75rem;
           }
           .auth-feature-icon-wrap {
-            width: 52px;
-            height: 52px;
+            width: 48px;
+            height: 48px;
+          }
+          .auth-layout-container {
+            gap: 1.75rem !important;
+          }
+          .auth-hero-col h1 {
+            font-size: 2.1rem !important;
+          }
+          .auth-hero-col p {
+            font-size: 1rem !important;
+            margin-bottom: 1.75rem !important;
+          }
+        }
+        .auth-features-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 1.25rem;
+          max-width: 560px;
+        }
+        @media (max-width: 600px) {
+          .auth-features-grid {
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.875rem;
           }
         }
       `}</style>

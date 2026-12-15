@@ -33,18 +33,9 @@ export default function LoginPage() {
   const handleSelectRole = (role) => {
     setSelectedRole(role);
     setErrorMsg('');
-
-    // Pre-populate with default simple credentials as requested by user
-    if (role === 'ADMIN') {
-      setIdentifier('admin');
-      setPassword('1234');
-    } else if (role === 'TEACHER') {
-      setIdentifier('EMP001');
-      setPassword('1234');
-    } else if (role === 'STUDENT') {
-      setIdentifier('21AI01');
-      setPassword('1234');
-    }
+    setIdentifier('');
+    setPassword('');
+    setShowPassword(false);
   };
 
   const handleSubmit = async (e) => {
@@ -58,7 +49,7 @@ export default function LoginPage() {
     setErrorMsg('');
 
     try {
-      const user = await login(identifier, password);
+      const user = await login(identifier, password, selectedRole);
       showSuccess(`Welcome back, ${user.full_name}!`);
 
       // Role-based redirect
@@ -87,8 +78,7 @@ export default function LoginPage() {
         return {
           title: 'Admin Portal',
           label: 'Admin Username / Email',
-          placeholder: 'admin or admin@attendance.com',
-          defaultId: 'admin',
+          placeholder: 'Enter admin username',
           bgGradient: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
           color: '#059669',
           icon: <User size={22} color="#ffffff" />
@@ -97,8 +87,7 @@ export default function LoginPage() {
         return {
           title: 'Faculty / Teacher Portal',
           label: 'Employee Code / ID',
-          placeholder: 'EMP001',
-          defaultId: 'EMP001',
+          placeholder: 'Enter employee ID or email',
           bgGradient: 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)',
           color: '#1d4ed8',
           icon: <GraduationCap size={22} color="#ffffff" />
@@ -107,8 +96,7 @@ export default function LoginPage() {
         return {
           title: 'Student Portal',
           label: 'Roll Number / Student ID',
-          placeholder: '21AI01',
-          defaultId: '21AI01',
+          placeholder: 'Enter roll number or email',
           bgGradient: 'linear-gradient(135deg, #4338ca 0%, #3730a3 100%)',
           color: '#4338ca',
           icon: <User size={22} color="#ffffff" />
@@ -121,18 +109,7 @@ export default function LoginPage() {
   const roleConfig = getRoleConfig();
 
   return (
-    <div
-      style={{
-        background: '#ffffff',
-        borderRadius: '24px',
-        padding: '2.5rem 2rem',
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)',
-        width: '100%',
-        maxWidth: '430px',
-        position: 'relative',
-        boxSizing: 'border-box'
-      }}
-    >
+    <div className="login-card">
       {/* SCREEN 1: Role Selection Menu (Identical to reference screenshot) */}
       {!selectedRole ? (
         <div>
@@ -313,6 +290,7 @@ export default function LoginPage() {
                 <input
                   id="identifier"
                   type="text"
+                  autoComplete="username"
                   className="form-input"
                   style={{ paddingLeft: '40px', height: '46px', borderRadius: '10px' }}
                   placeholder={roleConfig.placeholder}
@@ -360,6 +338,7 @@ export default function LoginPage() {
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="off"
                   className="form-input"
                   style={{
                     paddingLeft: '40px',
@@ -367,7 +346,7 @@ export default function LoginPage() {
                     height: '46px',
                     borderRadius: '10px'
                   }}
-                  placeholder="Password (e.g. 1234)"
+                  placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -390,43 +369,6 @@ export default function LoginPage() {
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-            </div>
-
-            {/* Quick Demo Credentials Pill */}
-            <div
-              style={{
-                marginBottom: '1.25rem',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                background: '#f8fafc',
-                border: '1px dashed #cbd5e1',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '0.75rem',
-                color: '#64748b'
-              }}
-            >
-              <span>
-                Default Login: <strong>{roleConfig.defaultId}</strong> / <strong>1234</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setIdentifier(roleConfig.defaultId);
-                  setPassword('1234');
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: roleConfig.color,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  padding: 0
-                }}
-              >
-                Auto-fill
-              </button>
             </div>
 
             <button

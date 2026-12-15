@@ -54,14 +54,27 @@ function Test-PortOpen {
 function Stop-ProjectProcessOnPort {
     param(
         [int]$Port,
-        [string]$MatchPattern
+        [string]$MatchPattern,
+        [string]$HealthVerifyUrl = '',
+        [string]$HealthMatch = ''
     )
     $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+    $isThisProjectByHttp = $false
+    if ($HealthVerifyUrl -and $HealthMatch) {
+        try {
+            $resp = Invoke-WebRequest -Uri $HealthVerifyUrl -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+            if ($resp.Content -like "*$HealthMatch*") {
+                $isThisProjectByHttp = $true
+            }
+        } catch {}
+    }
+
     $stoppedAny = $false
     foreach ($c in $conns) {
         $procInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $($c.OwningProcess)" -ErrorAction SilentlyContinue
-        if ($procInfo -and $procInfo.CommandLine -and ($procInfo.CommandLine -like "*$MatchPattern*")) {
-            if (Stop-ProcessTree -ParentPid $procInfo.ProcessId) {
+        $cmdMatch = $procInfo -and $procInfo.CommandLine -and ($procInfo.CommandLine -like "*$MatchPattern*")
+        if ($cmdMatch -or $isThisProjectByHttp) {
+            if (Stop-ProcessTree -ParentPid $c.OwningProcess) {
                 $stoppedAny = $true
             }
         }
@@ -86,10 +99,10 @@ if (Test-Path $PidFile) {
 }
 
 $services = @(
-    @{ Key = 'ngrok';      Label = 'ngrok Tunnel (Port 4040)';        Port = 4040; Match = 'rut-gigahertz-charity.ngrok-free.dev' },
-    @{ Key = 'frontend';   Label = 'React Frontend (Port 5173)';      Port = 5173; Match = (Join-Path $RootDir 'frontend') },
-    @{ Key = 'backend';    Label = 'Node.js Backend (Port 5001)';     Port = 5001; Match = (Join-Path $RootDir 'backend') },
-    @{ Key = 'ai_service'; Label = 'Python AI Service (Port 8000)';   Port = 8000; Match = (Join-Path $RootDir 'ai-service') }
+    @{ Key = 'ngrok';      Label = 'ngrok Tunnel (Port 4040)';        Port = 4040; Match = 'rut-gigahertz-charity.ngrok-free.dev'; Url = 'http://127.0.0.1:4040/api/tunnels'; HttpMatch = 'rut-gigahertz-charity.ngrok-free.dev' },
+    @{ Key = 'frontend';   Label = 'React Frontend (Port 5173)';      Port = 5173; Match = (Join-Path $RootDir 'frontend'); Url = 'http://127.0.0.1:5173'; HttpMatch = 'AI Group Attendance' },
+    @{ Key = 'backend';    Label = 'Node.js Backend (Port 5001)';     Port = 5001; Match = (Join-Path $RootDir 'backend');  Url = 'http://127.0.0.1:5001/'; HttpMatch = 'AI Group Attendance Management System Backend API' },
+    @{ Key = 'ai_service'; Label = 'Python AI Service (Port 8000)';   Port = 8000; Match = (Join-Path $RootDir 'ai-service'); Url = 'http://127.0.0.1:8000/openapi.json'; HttpMatch = 'AI Group Attendance Face Biometrics Service' }
 )
 
 foreach ($svc in $services) {
@@ -103,7 +116,7 @@ foreach ($svc in $services) {
 
     # Also ensure any child listener spawned by this project is stopped, without touching unrelated processes
     if (Test-PortOpen -Port $svc.Port) {
-        if (Stop-ProjectProcessOnPort -Port $svc.Port -MatchPattern $svc.Match) {
+        if (Stop-ProjectProcessOnPort -Port $svc.Port -MatchPattern $svc.Match -HealthVerifyUrl $svc.Url -HealthMatch $svc.HttpMatch) {
             $stopped = $true
         }
     }
