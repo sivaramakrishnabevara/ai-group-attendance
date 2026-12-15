@@ -17,8 +17,10 @@ import {
   Check,
   X,
   FileCheck2,
-  Filter
+  Filter,
+  FileDown
 } from 'lucide-react';
+import { exportSessionDetailsPDF } from '../../utils/pdfExport';
 
 export default function AttendanceManagement() {
   const [searchParams] = useSearchParams();
@@ -209,16 +211,33 @@ export default function AttendanceManagement() {
                     </div>
                   </div>
 
-                  {sessionDetails.session.status !== 'FINALIZED' && (
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                     <button
-                      onClick={handleFinalize}
-                      disabled={finalizing}
-                      className="btn btn-primary"
+                      onClick={() => {
+                        exportSessionDetailsPDF({
+                          session: sessionDetails.session,
+                          records: sessionDetails.records || []
+                        });
+                        showSuccess('Session PDF downloaded successfully.');
+                      }}
+                      className="btn btn-secondary"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      title="Download formatted Session PDF"
                     >
-                      <FileCheck2 size={18} />
-                      {finalizing ? 'Finalizing...' : 'Finalize Attendance'}
+                      <FileDown size={18} /> Export PDF
                     </button>
-                  )}
+
+                    {sessionDetails.session.status !== 'FINALIZED' && (
+                      <button
+                        onClick={handleFinalize}
+                        disabled={finalizing}
+                        className="btn btn-primary"
+                      >
+                        <FileCheck2 size={18} />
+                        {finalizing ? 'Finalizing...' : 'Finalize Attendance'}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Captured Image Preview with YuNet Bounding Boxes */}

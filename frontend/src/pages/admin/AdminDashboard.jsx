@@ -17,7 +17,10 @@ import {
   AlertTriangle,
   ArrowRight,
   TrendingUp,
-  Activity
+  Activity,
+  LogIn,
+  Clock,
+  ShieldCheck
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -35,6 +38,8 @@ import {
 export default function AdminDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeLogTab, setActiveLogTab] = useState('logins'); // 'logins' | 'ratio'
+  const [attendanceViewMode, setAttendanceViewMode] = useState('today'); // 'today' | 'all'
 
   useEffect(() => {
     async function fetchDashboard() {
@@ -67,8 +72,36 @@ export default function AdminDashboard() {
     );
   }
 
-  const counts = data?.counts || {};
-  const today = data?.todayAttendance || { present: 0, absent: 0, unknown: 0, total_marked: 0 };
+  const cards = data?.cards || {};
+  const counts = {
+    total_students: Number(cards.totalStudents ?? data?.counts?.total_students ?? 0),
+    total_teachers: Number(cards.totalTeachers ?? data?.counts?.total_teachers ?? 0),
+    total_classes: Number(cards.totalClasses ?? data?.counts?.total_classes ?? 0),
+    total_subjects: Number(cards.totalSubjects ?? data?.counts?.total_subjects ?? 0),
+    total_sessions: Number(cards.totalSessions ?? data?.counts?.total_sessions ?? 0),
+    today_logins: Number(cards.todayLogins ?? data?.todayLoginsCount ?? 0)
+  };
+
+  const today = {
+    sessions_count: Number(cards.todaySessions ?? data?.todayAttendance?.sessions_count ?? 0),
+    present: Number(cards.todayPresent ?? data?.todayAttendance?.present ?? 0),
+    absent: Number(cards.todayAbsent ?? data?.todayAttendance?.absent ?? 0),
+    unknown: Number(cards.todayUnknown ?? data?.todayAttendance?.unknown ?? 0),
+    total_enrolled: Number(cards.todayTotalEnrolled ?? data?.todayAttendance?.total_enrolled ?? 0),
+    total_marked: Number(cards.todayPresent ?? data?.todayAttendance?.present ?? 0) +
+                  Number(cards.todayAbsent ?? data?.todayAttendance?.absent ?? 0) +
+                  Number(cards.todayUnknown ?? data?.todayAttendance?.unknown ?? 0)
+  };
+
+  const overall = {
+    sessions_count: Number(cards.totalSessions ?? data?.overallAttendance?.sessions_count ?? 0),
+    present: Number(data?.overallAttendance?.present ?? 0),
+    absent: Number(data?.overallAttendance?.absent ?? 0),
+    unknown: Number(data?.overallAttendance?.unknown ?? 0)
+  };
+
+  const recentLogins = data?.recentLogins || [];
+  const todayLoginsCount = data?.todayLoginsCount ?? counts.today_logins ?? 0;
   const lowAttendance = data?.lowAttendanceStudents || [];
   const recentSessions = data?.recentSessions || [];
   const recentActivity = data?.recentActivity || [];
@@ -102,60 +135,120 @@ export default function AdminDashboard() {
       <div className="stats-grid">
         <StatCard
           label="Total Students"
-          value={counts.total_students || 0}
+          value={counts.total_students}
+          subtitle="Enrolled learners"
           icon={GraduationCap}
           color="#059669"
           bgLight="#ecfdf5"
         />
         <StatCard
           label="Total Teachers"
-          value={counts.total_teachers || 0}
+          value={counts.total_teachers}
+          subtitle="Active faculty members"
           icon={Users}
           color="#2563eb"
           bgLight="#eff6ff"
         />
         <StatCard
           label="Active Classes"
-          value={counts.total_classes || 0}
+          value={counts.total_classes}
+          subtitle="Academic batches"
           icon={School}
           color="#8b5cf6"
           bgLight="#f5f3ff"
         />
         <StatCard
-          label="Subjects"
-          value={counts.total_subjects || 0}
+          label="Total Subjects"
+          value={counts.total_subjects}
+          subtitle="Curriculum courses"
           icon={BookOpen}
           color="#0891b2"
           bgLight="#ecfeff"
         />
       </div>
 
-      {/* Today Attendance Highlights Grid */}
+      {/* Attendance Highlights Section with Today vs All-Time Switcher */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.875rem', marginTop: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div>
+          <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+            {attendanceViewMode === 'today' ? "Today's Attendance Status" : "All-Time Session Metrics"}
+          </h3>
+          <span style={{ fontSize: '0.8125rem', color: '#64748b' }}>
+            {attendanceViewMode === 'today'
+              ? (today.sessions_count > 0 ? `${today.sessions_count} sessions conducted today` : 'No sessions marked today yet')
+              : `Aggregated data across all ${overall.sessions_count} recorded classroom sessions`}
+          </span>
+        </div>
+        <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+          <button
+            type="button"
+            onClick={() => setAttendanceViewMode('today')}
+            style={{
+              padding: '5px 12px',
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              borderRadius: '6px',
+              border: 'none',
+              cursor: 'pointer',
+              background: attendanceViewMode === 'today' ? '#ffffff' : 'transparent',
+              color: attendanceViewMode === 'today' ? '#059669' : '#64748b',
+              boxShadow: attendanceViewMode === 'today' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            Today's Data
+          </button>
+          <button
+            type="button"
+            onClick={() => setAttendanceViewMode('all')}
+            style={{
+              padding: '5px 12px',
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              borderRadius: '6px',
+              border: 'none',
+              cursor: 'pointer',
+              background: attendanceViewMode === 'all' ? '#ffffff' : 'transparent',
+              color: attendanceViewMode === 'all' ? '#059669' : '#64748b',
+              boxShadow: attendanceViewMode === 'all' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            All-Time Aggregate ({overall.sessions_count} Sessions)
+          </button>
+        </div>
+      </div>
+
+      {/* Attendance Highlights Grid */}
       <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
         <StatCard
-          label="Today's Sessions"
-          value={today.sessions_count || 0}
+          label={attendanceViewMode === 'today' ? "Today's Sessions" : "Total Sessions"}
+          value={attendanceViewMode === 'today' ? today.sessions_count : overall.sessions_count}
+          subtitle={attendanceViewMode === 'today' ? `All-time: ${overall.sessions_count} sessions` : 'Recorded in database'}
           icon={CalendarCheck}
           color="#059669"
           bgLight="#ecfdf5"
         />
         <StatCard
-          label="Present Students"
-          value={today.present || 0}
+          label={attendanceViewMode === 'today' ? "Present Students" : "Total Present"}
+          value={attendanceViewMode === 'today' ? today.present : overall.present}
+          subtitle={attendanceViewMode === 'today' ? (today.sessions_count > 0 ? "Marked present today" : "No active session today") : "Cumulative present"}
           icon={CheckCircle2}
           color="#10b981"
           bgLight="#ecfdf5"
         />
         <StatCard
-          label="Absent Students"
-          value={today.absent || 0}
+          label={attendanceViewMode === 'today' ? "Absent Students" : "Total Absent"}
+          value={attendanceViewMode === 'today' ? today.absent : overall.absent}
+          subtitle={attendanceViewMode === 'today' ? (today.sessions_count > 0 ? "Marked absent today" : "No active session today") : "Cumulative absent"}
           icon={XCircle}
           color="#ef4444"
           bgLight="#fef2f2"
         />
         <StatCard
-          label="Unknown Faces"
-          value={today.unknown || 0}
+          label={attendanceViewMode === 'today' ? "Unknown Faces" : "Total Unknown Faces"}
+          value={attendanceViewMode === 'today' ? today.unknown : overall.unknown}
+          subtitle={attendanceViewMode === 'today' ? "0 detected today" : "Security anomalies"}
           icon={HelpCircle}
           color="#f59e0b"
           bgLight="#fffbeb"
@@ -164,36 +257,208 @@ export default function AdminDashboard() {
 
       {/* Charts & Analytics Section */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
-        {/* Attendance Distribution Pie Chart */}
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">Today's Attendance Ratio</h3>
-            <span style={{ fontSize: '0.8125rem', color: '#64748b' }}>YuNet + SFace Recognitions</span>
+        {/* User Login Logs (Who Logged In) Card */}
+        <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+              <div style={{ width: 34, height: 34, borderRadius: '8px', background: '#ecfdf5', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#059669' }}>
+                <LogIn size={18} />
+              </div>
+              <div>
+                <h3 className="card-title" style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>
+                  Recent User Logins
+                </h3>
+                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                  Who logged in & user access activity
+                </span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: '2px', borderRadius: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveLogTab('logins')}
+                  style={{
+                    padding: '3px 9px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    borderRadius: '4px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: activeLogTab === 'logins' ? '#ffffff' : 'transparent',
+                    color: activeLogTab === 'logins' ? '#059669' : '#64748b',
+                    boxShadow: activeLogTab === 'logins' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+                  }}
+                >
+                  Login Logs ({recentLogins.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveLogTab('ratio')}
+                  style={{
+                    padding: '3px 9px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    borderRadius: '4px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: activeLogTab === 'ratio' ? '#ffffff' : 'transparent',
+                    color: activeLogTab === 'ratio' ? '#059669' : '#64748b',
+                    boxShadow: activeLogTab === 'ratio' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+                  }}
+                >
+                  Attendance Ratio
+                </button>
+              </div>
+            </div>
           </div>
-          <div style={{ height: '260px', width: '100%' }}>
-            {today.total_marked > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={95}
-                    paddingAngle={4}
-                    dataKey="value"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend verticalAlign="bottom" height={36} />
-                </PieChart>
-              </ResponsiveContainer>
+
+          <div style={{ flex: 1, minHeight: '260px' }}>
+            {activeLogTab === 'logins' ? (
+              recentLogins.length === 0 ? (
+                <EmptyState title="No Login Records" message="User logins will appear here in real time." />
+              ) : (
+                <div style={{ maxHeight: '260px', overflowY: 'auto', paddingRight: '4px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {recentLogins.map((log) => {
+                      const isToday = new Date(log.created_at).toDateString() === new Date().toDateString();
+                      const roleColors = {
+                        ADMIN: { bg: '#f5f3ff', text: '#7c3aed', border: '#ddd6fe' },
+                        TEACHER: { bg: '#eff6ff', text: '#2563eb', border: '#bfdbfe' },
+                        STUDENT: { bg: '#ecfdf5', text: '#059669', border: '#a7f3d0' }
+                      };
+                      const roleStyle = roleColors[log.user_role] || { bg: '#f8fafc', text: '#64748b', border: '#e2e8f0' };
+                      const isLogin = log.action === 'LOGIN';
+                      const isLogout = log.action === 'LOGOUT';
+
+                      return (
+                        <div
+                          key={log.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '0.625rem 0.75rem',
+                            borderRadius: '8px',
+                            background: isToday ? '#ffffff' : '#f8fafc',
+                            border: `1px solid ${isToday ? '#cbd5e1' : '#f1f5f9'}`,
+                            boxShadow: isToday ? '0 1px 2px rgba(0,0,0,0.04)' : 'none'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+                            <div
+                              style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: '50%',
+                                background: roleStyle.bg,
+                                color: roleStyle.text,
+                                border: `1px solid ${roleStyle.border}`,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                flexShrink: 0
+                              }}
+                            >
+                              {(log.user_name || 'U').charAt(0).toUpperCase()}
+                            </div>
+                            <div style={{ overflow: 'hidden' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#0f172a' }}>
+                                  {log.user_name}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: '0.65rem',
+                                    fontWeight: 700,
+                                    padding: '1px 6px',
+                                    borderRadius: '4px',
+                                    background: roleStyle.bg,
+                                    color: roleStyle.text,
+                                    border: `1px solid ${roleStyle.border}`
+                                  }}
+                                >
+                                  {log.user_role}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.7rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '200px' }}>
+                                {log.user_email !== 'N/A' ? log.user_email : log.description}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', flexShrink: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <span
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: '50%',
+                                  background: isLogin ? '#10b981' : isLogout ? '#64748b' : '#ef4444'
+                                }}
+                              />
+                              <span
+                                style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: 600,
+                                  color: isLogin ? '#059669' : isLogout ? '#475569' : '#dc2626'
+                                }}
+                              >
+                                {isLogin ? 'Logged in' : isLogout ? 'Logged out' : 'Failed attempt'}
+                              </span>
+                            </div>
+                            <span style={{ fontSize: '0.6875rem', color: '#94a3b8' }}>
+                              {new Date(log.created_at).toLocaleString([], {
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )
             ) : (
-              <EmptyState title="No Attendance Marked Today" message="Start a classroom session in Teacher mode to see real-time data." />
+              // Attendance Distribution Pie Chart
+              today.total_marked > 0 ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={95}
+                      paddingAngle={4}
+                      dataKey="value"
+                    >
+                      {pieData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend verticalAlign="bottom" height={36} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <EmptyState title="No Attendance Marked Today" message="Start a classroom session in Teacher mode to see real-time data." />
+              )
             )}
+          </div>
+
+          <div style={{ marginTop: '0.75rem', paddingTop: '0.625rem', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: '#64748b' }}>
+            <span style={{ fontWeight: 600, color: '#059669' }}>
+              &bull; {todayLoginsCount} {todayLoginsCount === 1 ? 'login' : 'logins'} recorded today
+            </span>
+            <Link to="/admin/audit-logs" style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none' }}>
+              Full Audit Logs &rarr;
+            </Link>
           </div>
         </div>
 
@@ -369,8 +634,8 @@ export default function AdminDashboard() {
                       <Badge status="INFO" label={log.action} />
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{log.full_name || 'System'}</div>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{log.email || 'N/A'}</div>
+                      <div style={{ fontWeight: 600 }}>{log.user_name || log.full_name || 'System'}</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{log.user_email || log.email || 'N/A'}</div>
                     </td>
                     <td style={{ fontSize: '0.8125rem', color: '#334155' }}>
                       {log.description}

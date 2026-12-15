@@ -82,7 +82,7 @@ async function getAttendanceReport(req, res, next) {
         ar.status,
         ar.recognition_method,
         ar.similarity_score,
-        ar.marked_at
+        DATE_FORMAT(ar.marked_at, '%Y-%m-%dT%H:%i:%sZ') AS marked_at
       FROM attendance_records ar
       JOIN attendance_sessions ses ON ar.session_id = ses.id
       JOIN classes c ON ses.class_id = c.id
@@ -196,7 +196,7 @@ async function exportAttendanceCSV(req, res, next) {
         ar.status AS Status,
         ar.recognition_method AS Method,
         COALESCE(ar.similarity_score, '') AS Similarity,
-        ar.marked_at AS MarkedAt
+        DATE_FORMAT(ar.marked_at, '%Y-%m-%dT%H:%i:%sZ') AS MarkedAt
       FROM attendance_records ar
       JOIN attendance_sessions ses ON ar.session_id = ses.id
       JOIN classes c ON ses.class_id = c.id

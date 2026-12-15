@@ -76,11 +76,32 @@ async function evaluateModel(pairs, thresholds = null) {
   return response.data;
 }
 
+async function testDetection(imageFilePath, scoreThreshold = 0.45) {
+  const form = new FormData();
+  form.append('file', fs.createReadStream(imageFilePath));
+  form.append('score_threshold', String(scoreThreshold));
+
+  const response = await client.post('/test-detection', form, {
+    headers: form.getHeaders(),
+    maxContentLength: Infinity,
+    maxBodyLength: Infinity
+  });
+  return response.data;
+}
+
+async function getDiagnostics() {
+  const response = await client.get('/diagnostics');
+  return response.data;
+}
+
 module.exports = {
   checkHealth,
   validateFace,
   registerFace,
   recognizeGroup,
   compareFaces,
-  evaluateModel
+  evaluateModel,
+  testDetection,
+  getDiagnostics
 };
+

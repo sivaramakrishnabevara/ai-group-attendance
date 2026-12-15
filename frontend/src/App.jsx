@@ -22,6 +22,7 @@ import UnknownFacesPage from './pages/admin/UnknownFacesPage';
 import ReportsPage from './pages/admin/ReportsPage';
 import AuditLogsPage from './pages/admin/AuditLogsPage';
 import SettingsPage from './pages/admin/SettingsPage';
+import SystemTestingPage from './pages/admin/SystemTestingPage';
 
 // Teacher Pages
 import TeacherDashboard from './pages/teacher/TeacherDashboard';
@@ -184,6 +185,23 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/admin/testing"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'TEACHER']}>
+              <SystemTestingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/teacher/testing"
+          element={
+            <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
+              <SystemTestingPage />
+            </ProtectedRoute>
+          }
+        />
+
 
         {/* Teacher Section */}
         <Route

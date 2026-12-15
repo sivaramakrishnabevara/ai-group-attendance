@@ -4,7 +4,8 @@ import Badge from '../../components/common/Badge';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
 import { useToast } from '../../context/ToastContext';
-import { Bell, Check, CheckCheck, Trash2, Info, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { Bell, Check, CheckCheck, Clock } from 'lucide-react';
+import { formatDateTime, timeAgo } from '../../utils/dateUtils';
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
@@ -19,9 +20,14 @@ export default function NotificationsPage() {
         params: { unreadOnly: unreadOnly || undefined }
       });
       if (res.data?.success) {
-        setNotifications(res.data.data);
+        setNotifications(res.data.data || []);
+        const unread = res.data.unreadCount !== undefined
+          ? Number(res.data.unreadCount)
+          : (res.data.data ? res.data.data.filter(n => !n.is_read).length : 0);
+        window.dispatchEvent(new CustomEvent('notifications-updated', { detail: { unreadCount: unread } }));
       }
-    } catch {
+    } catch (err) {
+      console.error('Fetch notifications error:', err);
       showError('Failed to fetch notifications.');
     } finally {
       setLoading(false);
@@ -34,22 +40,36 @@ export default function NotificationsPage() {
 
   const handleMarkAsRead = async (id) => {
     try {
-      await api.patch(`/notifications/${id}/read`);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n))
-      );
+      try {
+        await api.patch(`/notifications/${id}/read`);
+      } catch {
+        await api.put(`/notifications/${id}/read`);
+      }
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n));
+        const unreadCount = next.filter((n) => !n.is_read).length;
+        window.dispatchEvent(new CustomEvent('notifications-updated', { detail: { unreadCount } }));
+        return next;
+      });
       showSuccess('Notification marked as read.');
-    } catch {
+    } catch (err) {
+      console.error('Failed to mark notification read:', err);
       showError('Failed to mark notification.');
     }
   };
 
   const handleMarkAllRead = async () => {
     try {
-      await api.patch('/notifications/read-all');
+      try {
+        await api.patch('/notifications/read-all');
+      } catch {
+        await api.put('/notifications/read-all');
+      }
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+      window.dispatchEvent(new CustomEvent('notifications-updated', { detail: { unreadCount: 0 } }));
       showSuccess('All notifications marked as read.');
-    } catch {
+    } catch (err) {
+      console.error('Failed to mark all read:', err);
       showError('Failed to update notifications.');
     }
   };
@@ -102,11 +122,14 @@ export default function NotificationsPage() {
                     <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#059669' }} />
                   )}
                 </div>
-                <p style={{ fontSize: '0.85rem', color: '#475569', lineHeight: 1.5 }}>
+                <p style={{ fontSize: '0.85rem', color: '#475569', lineHeight: 1.5, margin: 0 }}>
                   {n.message}
                 </p>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '6px' }}>
-                  {new Date(n.created_at).toLocaleString()}
+                <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Clock size={12} style={{ color: '#94a3b8' }} />
+                  <span>{formatDateTime(n.created_at)}</span>
+                  <span>•</span>
+                  <span style={{ color: '#059669', fontWeight: 600 }}>{timeAgo(n.created_at)}</span>
                 </div>
               </div>
 

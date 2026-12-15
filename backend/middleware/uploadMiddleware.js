@@ -48,5 +48,7 @@ function createUploader(subfolder) {
 module.exports = {
   uploadStudentFace: createUploader('students'),
   uploadAttendance: createUploader('attendance'),
-  uploadUnknownFace: createUploader('unknown-faces')
+  uploadUnknownFace: createUploader('unknown-faces'),
+  uploadTest: createUploader('testing')
 };
+

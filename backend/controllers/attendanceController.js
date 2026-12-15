@@ -4,7 +4,7 @@ const db = require('../config/db');
 const aiService = require('../services/aiService');
 const { logAudit } = require('../middleware/auditMiddleware');
 const { createNotification, notifyAdmins } = require('../services/notificationService');
-const { sendAbsenceNotificationEmail } = require('../services/emailService');
+const { sendAbsenceNotificationEmail, sendSessionFinalizedEmail } = require('../services/emailService');
 
 async function createSession(req, res, next) {
   try {
@@ -80,7 +80,7 @@ async function createSession(req, res, next) {
          ar.similarity_score,
          ar.confidence_score,
          ar.face_box_json,
-         ar.marked_at,
+         DATE_FORMAT(ar.marked_at, '%Y-%m-%dT%H:%i:%sZ') AS marked_at,
          ar.updated_at,
          s.student_id AS student_code,
          s.roll_number,
@@ -177,6 +177,7 @@ async function captureAndRecognizeGroup(req, res, next) {
          u.full_name,
          u.email,
          s.parent_name,
+         s.parent_phone,
          s.parent_email
        FROM students s
        JOIN users u ON s.user_id = u.id
@@ -351,7 +352,7 @@ async function captureAndRecognizeGroup(req, res, next) {
          ar.similarity_score,
          ar.confidence_score,
          ar.face_box_json,
-         ar.marked_at,
+         DATE_FORMAT(ar.marked_at, '%Y-%m-%dT%H:%i:%sZ') AS marked_at,
          ar.updated_at,
          s.student_id AS student_code,
          s.roll_number,
@@ -459,7 +460,7 @@ async function getSessionDetails(req, res, next) {
          ar.similarity_score,
          ar.confidence_score,
          ar.face_box_json,
-         ar.marked_at,
+         DATE_FORMAT(ar.marked_at, '%Y-%m-%dT%H:%i:%sZ') AS marked_at,
          ar.updated_at,
          s.student_id AS student_code,
          s.roll_number,
@@ -703,7 +704,7 @@ async function finalizeSession(req, res, next) {
       [id]
     );
 
-    // Check for absent students to notify parents via email if configured
+    // Check for absent students to notify parents via Automated Email
     const [absents] = await db.query(
       `SELECT 
          s.parent_email,
@@ -712,19 +713,32 @@ async function finalizeSession(req, res, next) {
        FROM attendance_records ar
        JOIN students s ON ar.student_id = s.id
        JOIN users u ON s.user_id = u.id
-       WHERE ar.session_id = ? AND ar.status = 'ABSENT' AND s.parent_email IS NOT NULL`,
+       WHERE ar.session_id = ? AND ar.status = 'ABSENT'`,
       [id]
     );
 
     for (const abs of absents) {
-      await sendAbsenceNotificationEmail(
-        abs.parent_email,
-        abs.parent_name,
-        abs.student_name,
-        session.session_date,
-        session.subject_name
-      );
+      if (abs.parent_email) {
+        await sendAbsenceNotificationEmail(
+          abs.parent_email,
+          abs.parent_name,
+          abs.student_name,
+          session.session_date,
+          session.subject_name
+        );
+      }
     }
+
+    // Send session finalized summary email to faculty/admin institutional email
+    await sendSessionFinalizedEmail({
+      to: process.env.ADMIN_NOTIFICATION_EMAIL || process.env.SMTP_USER || 'attendence445@gmail.com',
+      subjectName: session.subject_name,
+      className: session.class_name,
+      sessionDate: session.session_date,
+      totalStudents: session.total_students,
+      totalPresent: session.total_present,
+      totalAbsent: session.total_absent
+    });
 
     await logAudit({
       userId: req.user.id,

@@ -127,9 +127,9 @@ export default function StudentProfilePage() {
             </div>
 
             <div>
-              <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>NOTIFICATION EMAIL</div>
-              <div style={{ fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>
-                {profile?.parent_email || 'N/A'}
+              <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>GUARDIAN EMAIL</div>
+              <div style={{ fontWeight: 600, color: '#0284c7', marginTop: '2px' }}>
+                {profile?.parent_email || 'Not Configured'}
               </div>
             </div>
           </div>

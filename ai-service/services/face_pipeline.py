@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 from typing import List, Dict, Any, Optional
 from services.similarity import l2_normalize
+from utils.image_processing import auto_enhance_for_recognition, draw_detections_on_image
 
 class FacePipeline:
     def __init__(self):
@@ -22,12 +23,12 @@ class FacePipeline:
         if not os.path.exists(self.sface_model_path):
             raise FileNotFoundError(f"SFace model not found at {self.sface_model_path}")
 
-        # Initialize YuNet face detector with default resolution (updated per frame)
+        # Initialize YuNet face detector with optimized score threshold for multi-student detection
         self.detector = cv2.FaceDetectorYN.create(
             model=self.yunet_model_path,
             config="",
             input_size=(320, 320),
-            score_threshold=0.6,
+            score_threshold=0.45,
             nms_threshold=0.3,
             top_k=5000
         )
@@ -41,19 +42,28 @@ class FacePipeline:
         self.is_loaded = True
         print(f"[FacePipeline] Models successfully loaded into memory from {models_dir}")
 
-    def detect_faces(self, image: np.ndarray, score_threshold: float = 0.5) -> List[Dict[str, Any]]:
+    def detect_faces(
+        self,
+        image: np.ndarray,
+        score_threshold: float = 0.45,
+        enhance_lighting: bool = True
+    ) -> List[Dict[str, Any]]:
         """
         Detects all faces in the provided BGR image using YuNet.
+        Optionally applies adaptive CLAHE lighting enhancement to uncover faces in shadowed rows.
         Returns list of face metadata including coordinates, landmarks, and raw face vector.
         """
         if not self.is_loaded or self.detector is None:
             raise RuntimeError("FacePipeline models not loaded.")
 
-        h, w = image.shape[:2]
+        # Apply lighting enhancement for challenging classroom conditions
+        proc_image = auto_enhance_for_recognition(image) if enhance_lighting else image
+
+        h, w = proc_image.shape[:2]
         self.detector.setInputSize((w, h))
         self.detector.setScoreThreshold(score_threshold)
 
-        _, raw_faces = self.detector.detect(image)
+        _, raw_faces = self.detector.detect(proc_image)
 
         results = []
         if raw_faces is not None:
@@ -64,6 +74,10 @@ class FacePipeline:
                 box_w = min(w - box_x, int(face[2]))
                 box_h = min(h - box_y, int(face[3]))
                 score = float(face[14])
+
+                # Discard degenerate zero-size boxes
+                if box_w <= 0 or box_h <= 0:
+                    continue
 
                 landmarks = {
                     "right_eye": [float(face[4]), float(face[5])],
@@ -116,3 +130,4 @@ class FacePipeline:
         return cropped
 
 pipeline = FacePipeline()
+

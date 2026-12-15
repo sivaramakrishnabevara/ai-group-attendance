@@ -138,9 +138,9 @@ def validate_face_for_enrollment(image: np.ndarray, expected_pose: str = "natura
             pose_instruction = "Face the camera directly (natural front)"
 
     # Compute overall quality score [0.0 - 1.0]
-    clarity_factor = min(1.0, laplacian_var / 120.0)
-    detection_factor = face["score"]
-    lighting_factor = 1.0 - abs(mean_brightness - 128.0) / 128.0
+    clarity_factor = min(1.0, max(0.0, laplacian_var / 120.0))
+    detection_factor = float(face["score"])
+    lighting_factor = max(0.0, 1.0 - abs(mean_brightness - 128.0) / 128.0)
     quality_score = round(float(0.4 * detection_factor + 0.35 * clarity_factor + 0.25 * lighting_factor), 3)
 
     return {
@@ -156,6 +156,9 @@ def validate_face_for_enrollment(image: np.ndarray, expected_pose: str = "natura
             "yaw_ratio": round(yaw_ratio, 3),
             "laplacian_var": round(laplacian_var, 1),
             "brightness": round(mean_brightness, 1),
-            "face_ratio": round(face_ratio, 3)
+            "face_ratio": round(face_ratio, 3),
+            "clarity_score": round(clarity_factor, 2),
+            "lighting_score": round(lighting_factor, 2),
+            "detection_confidence": round(detection_factor, 2)
         }
     }

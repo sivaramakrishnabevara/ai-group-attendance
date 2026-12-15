@@ -2,12 +2,24 @@ const db = require('../config/db');
 
 async function getMyNotifications(req, res, next) {
   try {
-    const [notifications] = await db.query(
-      `SELECT * FROM notifications 
-       WHERE user_id = ? 
-       ORDER BY created_at DESC LIMIT 50`,
-      [req.user.id]
-    );
+    const { unreadOnly } = req.query;
+
+    let query = `
+      SELECT id, user_id, title, message, type, is_read,
+             DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at,
+             DATE_FORMAT(read_at, '%Y-%m-%dT%H:%i:%sZ') AS read_at
+      FROM notifications 
+      WHERE user_id = ?
+    `;
+    const params = [req.user.id];
+
+    if (unreadOnly === 'true' || unreadOnly === true) {
+      query += ' AND is_read = FALSE';
+    }
+
+    query += ' ORDER BY id DESC LIMIT 50';
+
+    const [notifications] = await db.query(query, params);
 
     const [[{ unreadCount }]] = await db.query(
       `SELECT COUNT(*) AS unreadCount 

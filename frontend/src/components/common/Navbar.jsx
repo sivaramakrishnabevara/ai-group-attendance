@@ -27,8 +27,11 @@ export default function Navbar({ onToggleSidebar }) {
     async function fetchUnreadNotifications() {
       try {
         const res = await api.get('/notifications?unreadOnly=true');
-        if (res.data && res.data.data) {
-          setUnreadNotifications(res.data.data.length);
+        if (res.data) {
+          const count = res.data.unreadCount !== undefined
+            ? Number(res.data.unreadCount)
+            : (res.data.data ? res.data.data.filter(n => !n.is_read).length : 0);
+          setUnreadNotifications(count);
         }
       } catch {
         // ignore
@@ -38,12 +41,25 @@ export default function Navbar({ onToggleSidebar }) {
     checkHealth();
     fetchUnreadNotifications();
 
+    const handleNotificationsUpdated = (e) => {
+      if (e?.detail?.unreadCount !== undefined) {
+        setUnreadNotifications(Number(e.detail.unreadCount));
+      } else {
+        fetchUnreadNotifications();
+      }
+    };
+
+    window.addEventListener('notifications-updated', handleNotificationsUpdated);
+
     const interval = setInterval(() => {
       checkHealth();
       fetchUnreadNotifications();
-    }, 45000);
+    }, 30000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications-updated', handleNotificationsUpdated);
+    };
   }, []);
 
   const handleLogout = async () => {
@@ -138,26 +154,25 @@ export default function Navbar({ onToggleSidebar }) {
           title="Notifications"
         >
           <Bell size={20} />
-          {unreadNotifications > 0 && (
-            <span style={{
-              position: 'absolute',
-              top: '4px',
-              right: '4px',
-              width: '18px',
-              height: '18px',
-              borderRadius: '50%',
-              backgroundColor: '#ef4444',
-              color: '#ffffff',
-              fontSize: '0.6875rem',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 0 0 2px #ffffff'
-            }}>
-              {unreadNotifications > 9 ? '9+' : unreadNotifications}
-            </span>
-          )}
+          <span style={{
+            position: 'absolute',
+            top: '4px',
+            right: '4px',
+            width: '18px',
+            height: '18px',
+            borderRadius: '50%',
+            backgroundColor: unreadNotifications > 0 ? '#ef4444' : '#94a3b8',
+            color: '#ffffff',
+            fontSize: '0.6875rem',
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: '0 0 0 2px #ffffff',
+            transition: 'background-color 200ms ease'
+          }}>
+            {unreadNotifications > 9 ? '9+' : unreadNotifications}
+          </span>
         </Link>
 
         {/* User Profile Summary */}

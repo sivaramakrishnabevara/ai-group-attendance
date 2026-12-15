@@ -9,12 +9,8 @@ import {
   CalendarCheck,
   CheckCircle2,
   XCircle,
-  Clock,
-  Camera,
   AlertTriangle,
-  BookOpen,
-  ArrowRight,
-  ShieldCheck
+  BookOpen
 } from 'lucide-react';
 
 export default function StudentDashboard() {
@@ -43,59 +39,28 @@ export default function StudentDashboard() {
   }
 
   const student = data?.student || {};
-  const stats = data?.attendanceStats || { total_sessions: 0, present_count: 0, absent_count: 0, late_count: 0, percentage: 100 };
+  const stats = {
+    total_sessions: Number(data?.attendanceStats?.total_sessions ?? data?.summary?.totalClasses ?? 0),
+    present_count: Number(data?.attendanceStats?.present_count ?? data?.summary?.present ?? 0),
+    absent_count: Number(data?.attendanceStats?.absent_count ?? data?.summary?.absent ?? 0),
+    late_count: Number(data?.attendanceStats?.late_count ?? data?.summary?.late ?? 0),
+    percentage: Number(data?.attendanceStats?.percentage ?? data?.summary?.overallPercentage ?? 0)
+  };
   const recentAttendance = data?.recentAttendance || [];
   const subjectBreakdown = data?.subjectBreakdown || [];
 
-  const percentage = Number(stats.percentage || 100);
+  const percentage = stats.percentage;
   const threshold = Number(student.low_attendance_threshold || 75);
-  const isLowAttendance = percentage < threshold;
-  const isFaceEnrolled = student.registration_status === 'COMPLETED';
+  const isLowAttendance = stats.total_sessions > 0 && percentage < threshold;
 
   return (
     <div className="page-wrapper">
       <div className="page-header">
         <div>
           <h1 className="page-title">Student Attendance Portal</h1>
-          <p className="page-subtitle">Welcome back, {student.full_name}! Track your curriculum attendance and biometric face profile.</p>
+          <p className="page-subtitle">Welcome back, {student.full_name || 'Student'}! Track your curriculum attendance and academic progress.</p>
         </div>
-        {!isFaceEnrolled && (
-          <Link to="/student/face-register" className="btn btn-primary">
-            <Camera size={18} /> Complete 5-Pose Face Registration
-          </Link>
-        )}
       </div>
-
-      {/* Biometric Enrollment Required Banner */}
-      {!isFaceEnrolled && (
-        <div style={{
-          backgroundColor: '#fffbeb',
-          border: '1px solid #fde68a',
-          borderRadius: '12px',
-          padding: '1.25rem 1.5rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '1.5rem',
-          flexWrap: 'wrap',
-          gap: '1rem'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <Camera size={24} color="#d97706" />
-            <div>
-              <div style={{ fontWeight: 700, color: '#92400e' }}>
-                Biometric Face Registration Pending ({student.images_count || 0}/5 Images)
-              </div>
-              <div style={{ fontSize: '0.8125rem', color: '#b45309' }}>
-                Enroll all 5 facial poses to be automatically recognized in classroom attendance sessions.
-              </div>
-            </div>
-          </div>
-          <Link to="/student/face-register" className="btn btn-primary btn-sm">
-            Enroll Now <ArrowRight size={16} />
-          </Link>
-        </div>
-      )}
 
       {/* Low Attendance Warning Alert Banner */}
       {isLowAttendance && (
@@ -134,6 +99,7 @@ export default function StudentDashboard() {
         <StatCard
           label="Total Classes Held"
           value={stats.total_sessions}
+          subtitle="Curriculum lectures"
           icon={CalendarCheck}
           color="#2563eb"
           bgLight="#eff6ff"
@@ -141,6 +107,7 @@ export default function StudentDashboard() {
         <StatCard
           label="Classes Present"
           value={stats.present_count}
+          subtitle={`${stats.present_count} attended`}
           icon={CheckCircle2}
           color="#10b981"
           bgLight="#ecfdf5"
@@ -148,6 +115,7 @@ export default function StudentDashboard() {
         <StatCard
           label="Classes Absent"
           value={stats.absent_count}
+          subtitle={`${stats.absent_count} missed`}
           icon={XCircle}
           color="#ef4444"
           bgLight="#fef2f2"

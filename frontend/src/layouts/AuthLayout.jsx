@@ -1,6 +1,6 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
-import { Camera, ShieldCheck, Smartphone, BarChart3 } from 'lucide-react';
+import { Camera, ShieldCheck, Mail, BarChart3 } from 'lucide-react';
 
 export default function AuthLayout() {
   return (
@@ -101,9 +101,9 @@ export default function AuthLayout() {
 
             <div className="auth-feature-box">
               <div className="auth-feature-icon-wrap">
-                <Smartphone size={26} color="#ffffff" strokeWidth={2.2} />
+                <Mail size={26} color="#ffffff" strokeWidth={2.2} />
               </div>
-              <span className="auth-feature-label">Parent SMS Alerts</span>
+              <span className="auth-feature-label">Email Automation</span>
             </div>
 
             <div className="auth-feature-box">

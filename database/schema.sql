@@ -81,6 +81,7 @@ CREATE TABLE students (
     parent_name VARCHAR(150) NULL,
     parent_phone VARCHAR(20) NULL,
     parent_email VARCHAR(150) NULL,
+    parent_telegram VARCHAR(100) NULL,
     date_of_birth DATE NULL,
     gender ENUM('MALE', 'FEMALE', 'OTHER') NULL,
     address TEXT NULL,

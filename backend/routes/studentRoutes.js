@@ -6,7 +6,7 @@ const { requireRole } = require('../middleware/roleMiddleware');
 const { uploadStudentFace } = require('../middleware/uploadMiddleware');
 
 // Student self-service
-router.get('/dashboard', authenticate, requireRole('STUDENT'), studentController.getStudentDashboard);
+router.get('/dashboard', authenticate, requireRole('STUDENT', 'ADMIN', 'TEACHER'), studentController.getStudentDashboard);
 
 // Face registration endpoints (accessible to the student themselves or an admin)
 router.post(

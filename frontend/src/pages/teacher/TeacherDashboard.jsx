@@ -45,8 +45,8 @@ export default function TeacherDashboard() {
     );
   }
 
-  const classes = data?.classes || [];
-  const subjects = data?.subjects || [];
+  const classes = data?.classes || data?.assignedClasses || [];
+  const subjects = data?.subjects || data?.assignedSubjects || [];
   const todaySessions = data?.todaySessions || [];
   const stats = data?.stats || {};
 
@@ -67,6 +67,7 @@ export default function TeacherDashboard() {
         <StatCard
           label="My Classes"
           value={classes.length}
+          subtitle="Assigned sections"
           icon={School}
           color="#059669"
           bgLight="#ecfdf5"
@@ -74,6 +75,7 @@ export default function TeacherDashboard() {
         <StatCard
           label="My Subjects"
           value={subjects.length}
+          subtitle="Curriculum subjects"
           icon={BookOpen}
           color="#2563eb"
           bgLight="#eff6ff"
@@ -81,13 +83,15 @@ export default function TeacherDashboard() {
         <StatCard
           label="Today's Sessions"
           value={todaySessions.length}
+          subtitle={`${stats.totalSessions || 0} total sessions all-time`}
           icon={CalendarCheck}
           color="#8b5cf6"
           bgLight="#f5f3ff"
         />
         <StatCard
           label="Attendance Rate"
-          value={`${stats.average_attendance || 88.5}%`}
+          value={`${stats.average_attendance ?? stats.presentPercentage ?? 0}%`}
+          subtitle="Cumulative rate"
           icon={CheckCircle2}
           color="#10b981"
           bgLight="#ecfdf5"

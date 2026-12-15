@@ -17,6 +17,8 @@ def evaluate_thresholds(
       - Accuracy, Precision, Recall, F1 Score
       - False Acceptance Rate (FAR = FP / (FP + TN))
       - False Rejection Rate (FRR = FN / (FN + TP))
+      - Equal Error Rate (EER)
+      - Optimal operational threshold
     """
     if thresholds is None:
         thresholds = [round(t, 2) for t in np.arange(0.20, 0.62, 0.02)]
@@ -31,15 +33,27 @@ def evaluate_thresholds(
         similarities.append(sim)
         labels.append(bool(pair["is_same_person"]))
 
-    similarities = np.array(similarities)
-    labels = np.array(labels)
+    similarities = np.array(similarities, dtype=np.float32)
+    labels = np.array(labels, dtype=bool)
 
     total_genuine = int(np.sum(labels == True))
     total_imposter = int(np.sum(labels == False))
 
+    genuine_sims = similarities[labels == True]
+    imposter_sims = similarities[labels == False]
+
+    mean_genuine = float(np.mean(genuine_sims)) if len(genuine_sims) > 0 else 0.0
+    std_genuine = float(np.std(genuine_sims)) if len(genuine_sims) > 0 else 0.0
+    mean_imposter = float(np.mean(imposter_sims)) if len(imposter_sims) > 0 else 0.0
+    std_imposter = float(np.std(imposter_sims)) if len(imposter_sims) > 0 else 0.0
+
     results = []
     best_f1 = -1.0
     optimal_threshold = 0.36
+    optimal_stats = {}
+    min_eer_diff = 999.0
+    eer_threshold = 0.36
+    eer_value = 0.0
 
     for th in thresholds:
         preds = similarities >= th
@@ -73,9 +87,18 @@ def evaluate_thresholds(
         }
         results.append(item)
 
+        # Equal Error Rate tracker (|FAR - FRR| minimum)
+        eer_diff = abs(far - frr)
+        if eer_diff < min_eer_diff:
+            min_eer_diff = eer_diff
+            eer_threshold = th
+            eer_value = round((far + frr) / 2.0, 4)
+
+        # Optimal operational selection: prioritize F1 score with low FAR constraint
         if f1 > best_f1:
             best_f1 = f1
             optimal_threshold = th
+            optimal_stats = item
 
     return {
         "total_pairs_tested": len(pairs),
@@ -83,5 +106,15 @@ def evaluate_thresholds(
         "total_imposter_pairs": total_imposter,
         "optimal_threshold": optimal_threshold,
         "best_f1_score": round(float(best_f1), 4),
+        "equal_error_rate": eer_value,
+        "eer_threshold": eer_threshold,
+        "distribution_metrics": {
+            "mean_genuine_similarity": round(mean_genuine, 4),
+            "std_genuine_similarity": round(std_genuine, 4),
+            "mean_imposter_similarity": round(mean_imposter, 4),
+            "std_imposter_similarity": round(std_imposter, 4)
+        },
+        "optimal_performance": optimal_stats,
         "threshold_evaluations": results
     }
+

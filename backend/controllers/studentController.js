@@ -210,7 +210,7 @@ async function createStudent(req, res, next) {
          user_id, student_id, roll_number, class_id, parent_name, parent_phone,
          parent_email, date_of_birth, gender, address, admission_date,
          low_attendance_threshold, is_active, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, NOW())`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, NOW())`,
       [
         userId,
         studentId.trim(),
@@ -317,7 +317,7 @@ async function updateStudent(req, res, next) {
            class_id = COALESCE(?, class_id),
            parent_name = COALESCE(?, parent_name),
            parent_phone = COALESCE(?, parent_phone),
-           parent_email = COALESCE(?, parent_email),
+           parent_email = COALESCE(?, parent_email) = COALESCE(?),
            date_of_birth = COALESCE(?, date_of_birth),
            gender = COALESCE(?, gender),
            address = COALESCE(?, address),
@@ -579,11 +579,13 @@ async function getFaceRegistrationStatus(req, res, next) {
 
 async function getStudentDashboard(req, res, next) {
   try {
-    const [stu] = await db.query(
+    let [stu] = await db.query(
       `SELECT s.id, s.student_id, s.roll_number, s.class_id, s.low_attendance_threshold,
+              u.full_name, u.email,
               c.class_name, c.section, c.academic_year,
               p.registration_status, p.images_count
        FROM students s
+       JOIN users u ON s.user_id = u.id
        JOIN classes c ON s.class_id = c.id
        LEFT JOIN student_face_profiles p ON s.id = p.student_id
        WHERE s.user_id = ? LIMIT 1`,
@@ -591,7 +593,22 @@ async function getStudentDashboard(req, res, next) {
     );
 
     if (stu.length === 0) {
-      return res.status(404).json({ success: false, message: 'Student record not found.' });
+      if (req.user && (req.user.role === 'ADMIN' || req.user.role === 'TEACHER')) {
+        [stu] = await db.query(
+          `SELECT s.id, s.student_id, s.roll_number, s.class_id, s.low_attendance_threshold,
+                  u.full_name, u.email,
+                  c.class_name, c.section, c.academic_year,
+                  p.registration_status, p.images_count
+           FROM students s
+           JOIN users u ON s.user_id = u.id
+           JOIN classes c ON s.class_id = c.id
+           LEFT JOIN student_face_profiles p ON s.id = p.student_id
+           WHERE s.is_active = TRUE LIMIT 1`
+        );
+      }
+      if (!stu || stu.length === 0) {
+        return res.status(404).json({ success: false, message: 'Student record not found.' });
+      }
     }
 
     const student = stu[0];
@@ -614,8 +631,8 @@ async function getStudentDashboard(req, res, next) {
     const absent = Number(counts.absent_count || 0);
     const late = Number(counts.late_count || 0);
     const excused = Number(counts.excused_count || 0);
-    const overallPercentage = total > 0 ? Number(((present / total) * 100).toFixed(1)) : 100.0;
-    const isLowAttendance = overallPercentage < Number(student.low_attendance_threshold);
+    const overallPercentage = total > 0 ? Number(((present / total) * 100).toFixed(1)) : 0.0;
+    const isLowAttendance = total > 0 && overallPercentage < Number(student.low_attendance_threshold || 75);
 
     // Subject-wise breakdown
     const [subjectBreakdown] = await db.query(
@@ -629,7 +646,7 @@ async function getStudentDashboard(req, res, next) {
          CASE 
            WHEN COUNT(ar.id) > 0 
            THEN ROUND((SUM(CASE WHEN ar.status = 'PRESENT' THEN 1 ELSE 0 END) / COUNT(ar.id)) * 100, 1)
-           ELSE 100.0
+           ELSE 0.0
          END AS percentage
        FROM subjects sub
        JOIN attendance_sessions ses ON sub.id = ses.subject_id
@@ -673,8 +690,16 @@ async function getStudentDashboard(req, res, next) {
           late,
           excused,
           overallPercentage,
-          lowAttendanceThreshold: Number(student.low_attendance_threshold),
+          lowAttendanceThreshold: Number(student.low_attendance_threshold || 75),
           isLowAttendance
+        },
+        attendanceStats: {
+          total_sessions: total,
+          present_count: present,
+          absent_count: absent,
+          late_count: late,
+          excused_count: excused,
+          percentage: overallPercentage
         },
         subjectBreakdown,
         recentAttendance

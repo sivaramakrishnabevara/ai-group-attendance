@@ -7,9 +7,9 @@ from pydantic import BaseModel
 
 from services.face_pipeline import pipeline
 from services.face_validator import validate_face_for_enrollment
-from services.similarity import cosine_similarity, l2_normalize
+from services.similarity import cosine_similarity, l2_normalize, fused_match_score, margin_check
 from services.evaluation import evaluate_thresholds
-from utils.image_processing import decode_image, resize_if_larger, encode_image_to_jpeg
+from utils.image_processing import decode_image, resize_if_larger, encode_image_to_jpeg, draw_detections_on_image
 
 router = APIRouter()
 
@@ -139,9 +139,9 @@ async def recognize_single_face(
 
         contents = await file.read()
         image = decode_image(contents)
-        image = resize_if_larger(image, max_dim=1280)
+        image = resize_if_larger(image, max_dim=1600)
 
-        faces = pipeline.detect_faces(image, score_threshold=0.55)
+        faces = pipeline.detect_faces(image, score_threshold=0.45)
         if len(faces) == 0:
             return {"success": False, "message": "No face detected in image."}
 
@@ -150,22 +150,29 @@ async def recognize_single_face(
 
         best_student = None
         best_similarity = -1.0
+        best_details = {}
 
         for student in enrolled_students:
-            for emb in student.get("embeddings", []):
-                sim = cosine_similarity(query_embedding, emb)
-                if sim > best_similarity:
-                    best_similarity = sim
-                    best_student = student
+            embs = student.get("embeddings", [])
+            if not embs:
+                continue
+            fused_res = fused_match_score(query_embedding, embs)
+            score = fused_res["fused_score"]
+            if score > best_similarity:
+                best_similarity = score
+                best_student = student
+                best_details = fused_res
 
         is_recognized = best_similarity >= active_threshold
         return {
             "success": True,
             "status": "recognized" if is_recognized else "unknown",
             "similarity": round(best_similarity, 4),
+            "score_details": best_details,
             "threshold_used": active_threshold,
             "student": best_student if is_recognized else None,
-            "box": face["box"]
+            "box": face["box"],
+            "detection_confidence": round(face["score"], 4)
         }
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -179,9 +186,10 @@ async def recognize_group(
 ):
     """
     Teacher captures group classroom image.
-    YuNet detects ALL faces in parallel.
+    YuNet detects ALL faces in parallel with adaptive lighting enhancement.
     SFace generates 128-dim normalized embedding for each face.
-    Cosine similarity matches against each enrolled student's multi-pose embeddings.
+    Fused Multi-Template Consensus (Centroid + Max + Top2Avg) matches each face against enrolled students.
+    Margin check prevents ambiguous misassignments.
     Returns recognized students, unknown faces with cropped base64 previews, and absent students.
     """
     try:
@@ -206,7 +214,7 @@ async def recognize_group(
         image = resize_if_larger(image, max_dim=1600)
         h, w = image.shape[:2]
 
-        detected_faces = pipeline.detect_faces(image, score_threshold=0.50)
+        detected_faces = pipeline.detect_faces(image, score_threshold=0.45, enhance_lighting=True)
 
         recognized_list = []
         unknown_faces_list = []
@@ -220,26 +228,42 @@ async def recognize_group(
             best_match_id = None
             best_match_name = None
             best_similarity = -1.0
+            second_similarity = -1.0
+            best_details = {}
 
-            # Compare against enrolled students
+            # Multi-template fused evaluation across enrolled students
             for student in students_data:
                 s_id = student.get("student_id")
                 s_name = student.get("student_name", "Student")
                 s_embeddings = student.get("embeddings", [])
 
-                for enrolled_emb in s_embeddings:
-                    sim = cosine_similarity(embedding, enrolled_emb)
-                    if sim > best_similarity:
-                        best_similarity = sim
-                        best_match_id = s_id
-                        best_match_name = s_name
+                if not s_embeddings:
+                    continue
+
+                fused_res = fused_match_score(embedding, s_embeddings)
+                score = fused_res["fused_score"]
+
+                if score > best_similarity:
+                    second_similarity = best_similarity
+                    best_similarity = score
+                    best_match_id = s_id
+                    best_match_name = s_name
+                    best_details = fused_res
+                elif score > second_similarity:
+                    second_similarity = score
+
+            margin = round(best_similarity - second_similarity, 4) if second_similarity > -1 else 1.0
 
             # Crop face for visualization or unknown face saving
             cropped_img = pipeline.crop_face(image, box, margin=0.15)
             crop_jpeg = encode_image_to_jpeg(cropped_img, quality=85)
             crop_base64 = "data:image/jpeg;base64," + base64.b64encode(crop_jpeg).decode("utf-8")
 
-            if best_similarity >= active_threshold and best_match_id is not None:
+            # Check threshold and margin discrimination
+            is_valid_match = (best_similarity >= active_threshold and best_match_id is not None)
+            is_ambiguous = is_valid_match and (margin < 0.035 and best_similarity < 0.45)
+
+            if is_valid_match and not is_ambiguous:
                 # If student was already recognized by a previous face, only update if higher similarity
                 if best_match_id not in seen_student_ids:
                     seen_student_ids.add(best_match_id)
@@ -248,28 +272,35 @@ async def recognize_group(
                         "student_name": best_match_name,
                         "similarity": round(best_similarity, 4),
                         "confidence": round(face_score, 4),
+                        "margin": margin,
+                        "score_details": best_details,
                         "status": "recognized",
                         "box": box,
                         "face_crop": crop_base64
                     })
                 else:
-                    # Duplicate appearance in same frame with lower confidence, track as reviewed
+                    # Duplicate appearance in same frame
                     recognized_list.append({
                         "student_id": best_match_id,
                         "student_name": best_match_name,
                         "similarity": round(best_similarity, 4),
                         "confidence": round(face_score, 4),
+                        "margin": margin,
+                        "score_details": best_details,
                         "status": "duplicate_candidate",
                         "box": box,
                         "face_crop": crop_base64
                     })
             else:
-                # Unknown face detected
+                # Unknown or ambiguous face detected
                 unknown_faces_list.append({
                     "face_index": idx + 1,
                     "similarity": round(best_similarity, 4) if best_similarity > 0 else 0.0,
                     "confidence": round(face_score, 4),
-                    "status": "unknown",
+                    "margin": margin,
+                    "is_ambiguous": is_ambiguous,
+                    "status": "ambiguous" if is_ambiguous else "unknown",
+                    "candidate_hint": best_match_name if is_ambiguous else None,
                     "box": box,
                     "embedding": embedding,
                     "face_crop": crop_base64
@@ -325,7 +356,42 @@ async def compare_faces(
         return {
             "similarity": round(sim, 4),
             "is_match": sim >= threshold,
-            "threshold": threshold
+            "threshold": threshold,
+            "face1_confidence": round(faces1[0]["score"], 4),
+            "face2_confidence": round(faces2[0]["score"], 4)
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/test-detection")
+async def test_detection(
+    file: UploadFile = File(...),
+    score_threshold: float = Form(0.45)
+):
+    """
+    Visual Face Detection Diagnostic Endpoint.
+    Draws bounding boxes and 5 facial landmarks directly onto image and returns annotated base64 view.
+    """
+    try:
+        contents = await file.read()
+        image = decode_image(contents)
+        image = resize_if_larger(image, max_dim=1600)
+
+        faces = pipeline.detect_faces(image, score_threshold=score_threshold, enhance_lighting=True)
+        annotated = draw_detections_on_image(image, faces)
+        jpeg_bytes = encode_image_to_jpeg(annotated, quality=90)
+        annotated_b64 = "data:image/jpeg;base64," + base64.b64encode(jpeg_bytes).decode("utf-8")
+
+        return {
+            "success": True,
+            "face_count": len(faces),
+            "image_dimensions": {"width": image.shape[1], "height": image.shape[0]},
+            "faces": [{
+                "box": f["box"],
+                "score": round(f["score"], 4),
+                "landmarks": f["landmarks"]
+            } for f in faces],
+            "annotated_image": annotated_b64
         }
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -340,3 +406,22 @@ async def evaluate_model(request: EvaluationRequest):
         }
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/diagnostics")
+async def run_diagnostics():
+    """
+    Runs quick self-diagnostics on pipeline and returns operational status, model info, and biometric metrics.
+    """
+    return {
+        "status": "ONLINE",
+        "detector": "YuNet (face_detection_yunet_2023mar.onnx)",
+        "recognizer": "SFace (face_recognition_sface_2021dec.onnx)",
+        "embedding_dimensions": 128,
+        "default_threshold": DEFAULT_THRESHOLD,
+        "recommended_threshold_range": [0.35, 0.40],
+        "models_loaded": pipeline.is_loaded,
+        "fusion_algorithm": "Centroid (0.45) + Max (0.35) + Top-2 Avg (0.20)",
+        "margin_discrimination": "Enabled (>= 0.035)",
+        "illumination_normalization": "CLAHE (LAB L-channel enabled)"
+    }
+

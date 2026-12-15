@@ -65,6 +65,7 @@ export default function StudentManagement() {
     parentName: '',
     parentPhone: '',
     parentEmail: '',
+    parentTelegram: '',
     dateOfBirth: '',
     gender: 'MALE',
     address: '',
@@ -109,6 +110,7 @@ export default function StudentManagement() {
       parentName: '',
       parentPhone: '',
       parentEmail: '',
+      parentTelegram: '',
       dateOfBirth: '',
       gender: 'MALE',
       address: '',
@@ -135,6 +137,7 @@ export default function StudentManagement() {
       parentName: stu.parent_name || '',
       parentPhone: stu.parent_phone || '',
       parentEmail: stu.parent_email || '',
+      parentTelegram: stu.parent_telegram || '',
       dateOfBirth: stu.date_of_birth ? stu.date_of_birth.split('T')[0] : '',
       gender: stu.gender || 'MALE',
       address: stu.address || '',
@@ -404,7 +407,9 @@ export default function StudentManagement() {
                     </td>
                     <td>
                       <div style={{ fontSize: '0.8125rem' }}>{stu.parent_name || 'N/A'}</div>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{stu.parent_phone || stu.parent_email || '-'}</div>
+                      <div style={{ fontSize: '0.75rem', color: '#2563eb', fontWeight: 500 }}>
+                        {stu.parent_email || stu.parent_phone || '-'}
+                      </div>
                     </td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -631,14 +636,20 @@ export default function StudentManagement() {
             </div>
 
             <div className="form-group" style={{ gridColumn: 'span 2' }}>
-              <label className="form-label">Parent Email (for Absence Notifications)</label>
+              <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>Parent / Guardian Email (for Automated Absence Alerts)</span>
+                <span style={{ fontSize: '0.75rem', color: '#059669', fontWeight: 600 }}>Active Email Gateway</span>
+              </label>
               <input
                 type="email"
                 className="form-input"
                 value={formData.parentEmail}
                 onChange={(e) => setFormData({ ...formData, parentEmail: e.target.value })}
-                placeholder="parent.doe@aigroup.com"
+                placeholder="parent@example.com"
               />
+              <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px', display: 'block' }}>
+                Automated absence notices and attendance updates will be dispatched directly to this email address.
+              </span>
             </div>
           </form>
         ) : (

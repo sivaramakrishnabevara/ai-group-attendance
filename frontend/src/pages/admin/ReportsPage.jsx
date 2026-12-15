@@ -1,13 +1,40 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import Badge from '../../components/common/Badge';
 import LoadingSkeleton from '../../components/common/LoadingSkeleton';
 import EmptyState from '../../components/common/EmptyState';
 import { useToast } from '../../context/ToastContext';
-import { Download, Filter, Search, FileText, Table } from 'lucide-react';
+import {
+  Download,
+  Filter,
+  Search,
+  FileText,
+  Table,
+  FileDown,
+  RotateCcw,
+  AlertTriangle
+} from 'lucide-react';
+import {
+  exportDetailedAttendancePDF,
+  exportStudentSummaryPDF,
+  exportLowAttendancePDF
+} from '../../utils/pdfExport';
+import { formatDate, formatTime } from '../../utils/dateUtils';
 
 export default function ReportsPage() {
-  const [reportType, setReportType] = useState('detailed'); // 'detailed' | 'summary_by_student'
+  const [searchParams] = useSearchParams();
+  const initialType = searchParams.get('type');
+  const initialStudentId = searchParams.get('studentId') || '';
+
+  const [reportType, setReportType] = useState(
+    initialType === 'low' || initialType === 'low_attendance'
+      ? 'low_attendance'
+      : initialType === 'summary' || initialType === 'summary_by_student'
+      ? 'summary_by_student'
+      : 'detailed'
+  ); // 'detailed' | 'summary_by_student' | 'low_attendance'
+
   const [data, setData] = useState([]);
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -19,6 +46,7 @@ export default function ReportsPage() {
   const [classId, setClassId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [status, setStatus] = useState('');
+  const [studentId, setStudentId] = useState(initialStudentId);
   const { showError, showSuccess } = useToast();
 
   const fetchFilters = async () => {
@@ -34,24 +62,45 @@ export default function ReportsPage() {
   const fetchReport = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/reports', {
-        params: {
-          type: reportType,
-          dateFrom: dateFrom || undefined,
-          dateTo: dateTo || undefined,
-          classId: classId || undefined,
-          subjectId: subjectId || undefined,
-          status: status || undefined
+      if (reportType === 'low_attendance') {
+        const res = await api.get('/reports/low-attendance', {
+          params: { classId: classId || undefined }
+        });
+        if (res.data && res.data.success) {
+          setData(res.data.data || []);
         }
-      });
-      if (res.data && res.data.success) {
-        setData(res.data.data);
+      } else {
+        const res = await api.get('/reports/attendance', {
+          params: {
+            type: reportType,
+            dateFrom: dateFrom || undefined,
+            dateTo: dateTo || undefined,
+            classId: classId || undefined,
+            subjectId: subjectId || undefined,
+            studentId: studentId || undefined,
+            status: status || undefined
+          }
+        });
+        if (res.data && res.data.success) {
+          setData(res.data.data || []);
+        }
       }
     } catch (err) {
-      showError('Failed to generate attendance report.');
+      console.error('Report fetch error:', err);
+      showError(err.response?.data?.message || 'Failed to generate attendance report.');
+      setData([]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleResetFilters = () => {
+    setDateFrom('');
+    setDateTo('');
+    setClassId('');
+    setSubjectId('');
+    setStatus('');
+    setStudentId('');
   };
 
   useEffect(() => {
@@ -61,6 +110,42 @@ export default function ReportsPage() {
   useEffect(() => {
     fetchReport();
   }, [reportType, classId, subjectId, status]);
+
+  // Helper to extract active filter labels for report exports
+  const getActiveFilterMetadata = () => {
+    const selectedClass = classes.find((c) => String(c.id) === String(classId));
+    const selectedSubject = subjects.find((s) => String(s.id) === String(subjectId));
+    return {
+      dateFrom,
+      dateTo,
+      className: selectedClass ? `${selectedClass.class_name} (${selectedClass.section})` : '',
+      subjectName: selectedSubject ? `${selectedSubject.subject_code} - ${selectedSubject.subject_name}` : '',
+      status
+    };
+  };
+
+  // Export PDF
+  const handleExportPDF = () => {
+    if (!data || data.length === 0) {
+      showError('No report data to export.');
+      return;
+    }
+
+    try {
+      const filters = getActiveFilterMetadata();
+      if (reportType === 'summary_by_student') {
+        exportStudentSummaryPDF({ data, filters });
+      } else if (reportType === 'low_attendance') {
+        exportLowAttendancePDF({ data, filters });
+      } else {
+        exportDetailedAttendancePDF({ data, filters });
+      }
+      showSuccess('PDF export downloaded successfully.');
+    } catch (err) {
+      console.error('PDF generation error:', err);
+      showError('Failed to generate PDF. Please try again.');
+    }
+  };
 
   // Export CSV
   const handleExportCSV = () => {
@@ -91,12 +176,31 @@ export default function ReportsPage() {
         ];
         csvContent += line.join(',') + '\r\n';
       });
+    } else if (reportType === 'low_attendance') {
+      headers = ['Student ID', 'Roll No', 'Name', 'Email', 'Class', 'Section', 'Total Sessions', 'Attended', 'Attendance Rate %', 'Parent Name', 'Parent Phone'];
+      csvContent += headers.join(',') + '\r\n';
+      data.forEach((row) => {
+        const line = [
+          `"${row.student_code || ''}"`,
+          `"${row.roll_number || ''}"`,
+          `"${row.full_name || ''}"`,
+          `"${row.email || ''}"`,
+          `"${row.class_name || ''}"`,
+          `"${row.section || ''}"`,
+          row.total_sessions || 0,
+          row.attended_sessions || 0,
+          `${row.attendance_rate || 0}%`,
+          `"${row.parent_name || ''}"`,
+          `"${row.parent_phone || ''}"`
+        ];
+        csvContent += line.join(',') + '\r\n';
+      });
     } else {
       headers = ['Session Date', 'Class', 'Section', 'Subject', 'Teacher', 'Roll No', 'Student Name', 'Status', 'Method', 'Similarity %', 'Time'];
       csvContent += headers.join(',') + '\r\n';
       data.forEach((row) => {
         const line = [
-          `"${row.session_date ? row.session_date.split('T')[0] : ''}"`,
+          `"${row.session_date ? formatDate(row.session_date) : ''}"`,
           `"${row.class_name || ''}"`,
           `"${row.section || ''}"`,
           `"${row.subject_code || ''} - ${row.subject_name || ''}"`,
@@ -106,7 +210,7 @@ export default function ReportsPage() {
           `"${row.status || ''}"`,
           `"${row.recognition_method || ''}"`,
           `"${row.similarity_score ? (Number(row.similarity_score) * 100).toFixed(1) + '%' : '-'}"`,
-          `"${row.marked_at ? new Date(row.marked_at).toLocaleTimeString() : ''}"`
+          `"${row.marked_at ? formatTime(row.marked_at) : ''}"`
         ];
         csvContent += line.join(',') + '\r\n';
       });
@@ -127,17 +231,30 @@ export default function ReportsPage() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Attendance Reports & Exports</h1>
-          <p className="page-subtitle">Generate granular session reports, student aggregates, threshold analytics, and spreadsheet exports.</p>
+          <p className="page-subtitle">Generate granular session reports, student aggregates, threshold analytics, and download PDF / CSV exports.</p>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button onClick={handleExportCSV} className="btn btn-primary btn-sm">
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button
+            onClick={handleExportPDF}
+            className="btn btn-secondary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            title="Download formatted academic PDF report"
+          >
+            <FileDown size={16} /> Export to PDF
+          </button>
+          <button
+            onClick={handleExportCSV}
+            className="btn btn-primary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            title="Download CSV spreadsheet"
+          >
             <Download size={16} /> Export to CSV
           </button>
         </div>
       </div>
 
       {/* Report Type Selector Tabs */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '1.25rem' }}>
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
         <button
           onClick={() => setReportType('detailed')}
           className={`btn btn-sm ${reportType === 'detailed' ? 'btn-primary' : 'btn-secondary'}`}
@@ -150,31 +267,41 @@ export default function ReportsPage() {
         >
           <FileText size={16} /> Student Attendance Summary
         </button>
+        <button
+          onClick={() => setReportType('low_attendance')}
+          className={`btn btn-sm ${reportType === 'low_attendance' ? 'btn-primary' : 'btn-secondary'}`}
+        >
+          <AlertTriangle size={16} /> Low Attendance Defaulters
+        </button>
       </div>
 
       {/* Filter Controls */}
       <div className="filter-bar">
-        <div className="filter-item">
-          <label className="form-label" style={{ fontSize: '0.75rem', margin: 0 }}>Date From</label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="form-input"
-            style={{ fontSize: '0.8125rem' }}
-          />
-        </div>
+        {reportType !== 'low_attendance' && (
+          <>
+            <div className="filter-item">
+              <label className="form-label" style={{ fontSize: '0.75rem', margin: 0 }}>Date From</label>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="form-input"
+                style={{ fontSize: '0.8125rem' }}
+              />
+            </div>
 
-        <div className="filter-item">
-          <label className="form-label" style={{ fontSize: '0.75rem', margin: 0 }}>Date To</label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="form-input"
-            style={{ fontSize: '0.8125rem' }}
-          />
-        </div>
+            <div className="filter-item">
+              <label className="form-label" style={{ fontSize: '0.75rem', margin: 0 }}>Date To</label>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="form-input"
+                style={{ fontSize: '0.8125rem' }}
+              />
+            </div>
+          </>
+        )}
 
         <div className="filter-item">
           <label className="form-label" style={{ fontSize: '0.75rem', margin: 0 }}>Class Cohort</label>
@@ -193,22 +320,24 @@ export default function ReportsPage() {
           </select>
         </div>
 
-        <div className="filter-item">
-          <label className="form-label" style={{ fontSize: '0.75rem', margin: 0 }}>Subject</label>
-          <select
-            value={subjectId}
-            onChange={(e) => setSubjectId(e.target.value)}
-            className="form-select"
-            style={{ fontSize: '0.8125rem' }}
-          >
-            <option value="">All Subjects</option>
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.subject_code} - {s.subject_name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {reportType !== 'low_attendance' && (
+          <div className="filter-item">
+            <label className="form-label" style={{ fontSize: '0.75rem', margin: 0 }}>Subject</label>
+            <select
+              value={subjectId}
+              onChange={(e) => setSubjectId(e.target.value)}
+              className="form-select"
+              style={{ fontSize: '0.8125rem' }}
+            >
+              <option value="">All Subjects</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.subject_code} - {s.subject_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {reportType === 'detailed' && (
           <div className="filter-item">
@@ -227,10 +356,20 @@ export default function ReportsPage() {
           </div>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-          <button onClick={fetchReport} className="btn btn-secondary btn-sm" style={{ height: '36px' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
+          <button onClick={fetchReport} className="btn btn-primary btn-sm" style={{ height: '36px' }}>
             <Filter size={14} /> Filter
           </button>
+          {(dateFrom || dateTo || classId || subjectId || status || studentId) && (
+            <button
+              onClick={handleResetFilters}
+              className="btn btn-secondary btn-sm"
+              style={{ height: '36px' }}
+              title="Reset all filters"
+            >
+              <RotateCcw size={14} /> Reset
+            </button>
+          )}
         </div>
       </div>
 
@@ -238,7 +377,10 @@ export default function ReportsPage() {
       {loading ? (
         <LoadingSkeleton rows={6} height="52px" />
       ) : data.length === 0 ? (
-        <EmptyState title="No Attendance Logs" message="No records found matching your specified report parameters." />
+        <EmptyState
+          title="No Attendance Logs"
+          message="No records found matching your specified report parameters. Try adjusting the date range or cohort filters."
+        />
       ) : reportType === 'summary_by_student' ? (
         <div className="table-container">
           <table className="data-table">
@@ -291,6 +433,50 @@ export default function ReportsPage() {
             </tbody>
           </table>
         </div>
+      ) : reportType === 'low_attendance' ? (
+        <div className="table-container">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Roll No</th>
+                <th>Class</th>
+                <th>Total Sessions</th>
+                <th>Attended</th>
+                <th>Attendance Rate</th>
+                <th>Parent Name</th>
+                <th>Parent Phone</th>
+                <th>Alert Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((row) => (
+                <tr key={row.student_id}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{row.full_name}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{row.student_code}</div>
+                  </td>
+                  <td>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{row.roll_number}</span>
+                  </td>
+                  <td>{row.class_name} ({row.section})</td>
+                  <td>{row.total_sessions}</td>
+                  <td><span style={{ color: '#059669', fontWeight: 700 }}>{row.attended_sessions}</span></td>
+                  <td>
+                    <span style={{ fontWeight: 800, color: '#ef4444' }}>
+                      {row.attendance_rate}%
+                    </span>
+                  </td>
+                  <td>{row.parent_name || <span style={{ color: '#94a3b8' }}>N/A</span>}</td>
+                  <td>{row.parent_phone || <span style={{ color: '#94a3b8' }}>N/A</span>}</td>
+                  <td>
+                    <Badge status="ERROR" label="CRITICAL DEFICIT" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div className="table-container">
           <table className="data-table">
@@ -310,7 +496,7 @@ export default function ReportsPage() {
               {data.map((row) => (
                 <tr key={row.id}>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {new Date(row.session_date).toLocaleDateString()}
+                    {formatDate(row.session_date)}
                   </td>
                   <td>{row.class_name} ({row.section})</td>
                   <td>
@@ -339,7 +525,7 @@ export default function ReportsPage() {
                     )}
                   </td>
                   <td style={{ fontSize: '0.8125rem', color: '#64748b', whiteSpace: 'nowrap' }}>
-                    {new Date(row.marked_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {formatTime(row.marked_at)}
                   </td>
                 </tr>
               ))}

@@ -329,9 +329,14 @@ async function deactivateTeacher(req, res, next) {
 
 async function getTeacherDashboard(req, res, next) {
   try {
-    const [tRows] = await db.query('SELECT id, employee_id, department, designation FROM teachers WHERE user_id = ?', [req.user.id]);
+    let [tRows] = await db.query('SELECT id, employee_id, department, designation FROM teachers WHERE user_id = ?', [req.user.id]);
     if (tRows.length === 0) {
-      return res.status(404).json({ success: false, message: 'Teacher profile not found.' });
+      if (req.user && req.user.role === 'ADMIN') {
+        [tRows] = await db.query('SELECT id, employee_id, department, designation FROM teachers WHERE is_active = TRUE LIMIT 1');
+      }
+      if (!tRows || tRows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Teacher profile not found.' });
+      }
     }
     const teacherId = tRows[0].id;
 
@@ -399,7 +404,9 @@ async function getTeacherDashboard(req, res, next) {
       success: true,
       data: {
         teacher: tRows[0],
+        classes: assignedClasses,
         assignedClasses,
+        subjects: assignedSubjects,
         assignedSubjects,
         todaySessions,
         stats: {
@@ -407,6 +414,7 @@ async function getTeacherDashboard(req, res, next) {
           totalPresent: present,
           totalAbsent: Number(allStats.total_absent || 0),
           presentPercentage,
+          average_attendance: presentPercentage,
           pendingSessions: Number(allStats.pending_sessions || 0)
         }
       }
