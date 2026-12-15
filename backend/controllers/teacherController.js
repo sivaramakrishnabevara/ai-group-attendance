@@ -21,7 +21,9 @@ async function getAllTeachers(req, res, next) {
         u.phone,
         u.profile_image,
         GROUP_CONCAT(DISTINCT CONCAT(c.class_name, ' (', c.section, ')') SEPARATOR ', ') AS assigned_classes,
-        GROUP_CONCAT(DISTINCT sub.subject_code SEPARATOR ', ') AS assigned_subjects
+        GROUP_CONCAT(DISTINCT sub.subject_code SEPARATOR ', ') AS assigned_subjects,
+        COUNT(DISTINCT tc.class_id) AS assigned_classes_count,
+        COUNT(DISTINCT ts.subject_id) AS assigned_subjects_count
       FROM teachers t
       JOIN users u ON t.user_id = u.id
       LEFT JOIN teacher_classes tc ON t.id = tc.teacher_id
@@ -258,24 +260,12 @@ async function updateTeacher(req, res, next) {
 
     // Update class assignments if provided
     if (Array.isArray(classIds)) {
-      await connection.query('DELETE FROM teacher_classes WHERE teacher_id = ?', [id]);
-      for (const cId of classIds) {
-        await connection.query(
-          'INSERT INTO teacher_classes (teacher_id, class_id, created_at) VALUES (?, ?, NOW())',
-          [id, cId]
-        );
-      }
+      await replaceTeacherAssignments(connection, 'teacher_classes', 'class_id', id, classIds);
     }
 
     // Update subject assignments if provided
     if (Array.isArray(subjectIds)) {
-      await connection.query('DELETE FROM teacher_subjects WHERE teacher_id = ?', [id]);
-      for (const sId of subjectIds) {
-        await connection.query(
-          'INSERT INTO teacher_subjects (teacher_id, subject_id, created_at) VALUES (?, ?, NOW())',
-          [id, sId]
-        );
-      }
+      await replaceTeacherAssignments(connection, 'teacher_subjects', 'subject_id', id, subjectIds);
     }
 
     await connection.commit();
@@ -593,11 +583,82 @@ async function getMySessions(req, res, next) {
   }
 }
 
+async function replaceTeacherAssignments(connection, tableName, columnName, teacherId, ids) {
+  await connection.query(`DELETE FROM ${tableName} WHERE teacher_id = ?`, [teacherId]);
+  const uniqueIds = [...new Set((ids || []).map((v) => Number(v)).filter((v) => Number.isInteger(v) && v > 0))];
+  for (const itemId of uniqueIds) {
+    await connection.query(
+      `INSERT INTO ${tableName} (teacher_id, ${columnName}, created_at) VALUES (?, ?, NOW())`,
+      [teacherId, itemId]
+    );
+  }
+  return uniqueIds.length;
+}
+
+async function assignTeacherDimension(req, res, next, { tableName, columnName, bodyKey, action, label }) {
+  const connection = await db.getConnection();
+  try {
+    const { id } = req.params;
+    const itemIds = req.body[bodyKey];
+    if (!Array.isArray(itemIds)) {
+      return res.status(400).json({ success: false, message: `${bodyKey} must be an array.` });
+    }
+
+    await connection.beginTransaction();
+    const [teachers] = await connection.query('SELECT id FROM teachers WHERE id = ?', [id]);
+    if (teachers.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, message: 'Teacher record not found.' });
+    }
+
+    const count = await replaceTeacherAssignments(connection, tableName, columnName, id, itemIds);
+    await connection.commit();
+
+    await logAudit({
+      userId: req.user.id,
+      action,
+      entityType: 'TEACHER',
+      entityId: id,
+      description: `Assigned ${count} ${label} to teacher ID ${id}`,
+      req
+    });
+
+    res.json({ success: true, message: `Assigned ${label} updated successfully.`, count });
+  } catch (err) {
+    await connection.rollback();
+    next(err);
+  } finally {
+    connection.release();
+  }
+}
+
+async function assignClasses(req, res, next) {
+  return assignTeacherDimension(req, res, next, {
+    tableName: 'teacher_classes',
+    columnName: 'class_id',
+    bodyKey: 'classIds',
+    action: 'TEACHER_CLASSES_ASSIGNED',
+    label: 'classes'
+  });
+}
+
+async function assignSubjects(req, res, next) {
+  return assignTeacherDimension(req, res, next, {
+    tableName: 'teacher_subjects',
+    columnName: 'subject_id',
+    bodyKey: 'subjectIds',
+    action: 'TEACHER_SUBJECTS_ASSIGNED',
+    label: 'subjects'
+  });
+}
+
 module.exports = {
   getAllTeachers,
   getTeacherById,
   createTeacher,
   updateTeacher,
+  assignClasses,
+  assignSubjects,
   deactivateTeacher,
   getTeacherDashboard,
   getMyClasses,

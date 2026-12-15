@@ -21,6 +21,10 @@ router.get('/', authenticate, requireRole('ADMIN'), teacherController.getAllTeac
 router.get('/:id', authenticate, requireRole('ADMIN'), teacherController.getTeacherById);
 router.post('/', authenticate, requireRole('ADMIN'), teacherController.createTeacher);
 router.put('/:id', authenticate, requireRole('ADMIN'), teacherController.updateTeacher);
+router.post('/:id/classes', authenticate, requireRole('ADMIN'), teacherController.assignClasses);
+router.put('/:id/classes', authenticate, requireRole('ADMIN'), teacherController.assignClasses);
+router.post('/:id/subjects', authenticate, requireRole('ADMIN'), teacherController.assignSubjects);
+router.put('/:id/subjects', authenticate, requireRole('ADMIN'), teacherController.assignSubjects);
 router.delete('/:id', authenticate, requireRole('ADMIN'), teacherController.deactivateTeacher);
 
 module.exports = router;
