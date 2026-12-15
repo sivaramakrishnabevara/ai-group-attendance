@@ -3,11 +3,22 @@ const fs = require('fs');
 const FormData = require('form-data');
 const path = require('path');
 
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
-
+// Resolve Vercel's service binding at request time, not at module load.
 const client = axios.create({
-  baseURL: AI_SERVICE_URL,
   timeout: 30000
+});
+
+client.interceptors.request.use((config) => {
+  const boundUrl = process.env.AI_SERVICE_URL?.trim();
+  if (boundUrl) {
+    config.baseURL = boundUrl;
+  } else if (process.env.VERCEL === '1' || process.env.VERCEL_ENV) {
+    throw new Error('AI_SERVICE_URL binding missing in Vercel runtime');
+  } else {
+    // Preserve standalone local development when no binding is present.
+    config.baseURL = 'http://127.0.0.1:8000';
+  }
+  return config;
 });
 
 async function checkHealth() {
