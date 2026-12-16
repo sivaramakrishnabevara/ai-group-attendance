@@ -20,15 +20,20 @@ import {
   Sparkles,
   ChevronRight,
   Info,
-  SwitchCamera
+  SwitchCamera,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
+import { useFullscreen } from '../../utils/fullscreen';
 
 export default function CaptureAttendancePage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const webcamRef = useRef(null);
+  const feedPanelRef = useRef(null);
   const { showSuccess, showError, showInfo } = useToast();
   const { isAdmin } = useAuth();
+  const { isFullscreen: isFeedFullscreen, toggleFullscreen: toggleFeedFullscreen } = useFullscreen(feedPanelRef);
 
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -394,15 +399,31 @@ export default function CaptureAttendancePage() {
       {/* Main Attendance Workflow Grid (Left: Camera / Viewport | Right: Live Telemetry Summary) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '1.5rem', marginBottom: '1.5rem' }}>
         {/* Left: Webcam Capture Viewport with Overlaid Canvas */}
-        <div className="card" style={{ padding: '1.25rem' }}>
+        <div
+          ref={feedPanelRef}
+          className={`card fullscreen-panel-container${isFeedFullscreen ? ' is-fullscreen' : ''}`}
+          style={{ padding: '1.25rem' }}
+        >
           <div className="card-header">
-            <h3 className="card-title">Live Classroom Feed</h3>
-            <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-              {cameraFacingMode === 'environment' ? 'Back Camera Active' : 'Front Camera Active'} • YuNet Scanner
-            </span>
+            <div>
+              <h3 className="card-title">Live Classroom Feed</h3>
+              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                {cameraFacingMode === 'environment' ? 'Back Camera Active' : 'Front Camera Active'} • YuNet Scanner
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleFeedFullscreen}
+              className={`fullscreen-toggle-btn${isFeedFullscreen ? ' active' : ''}`}
+              title={isFeedFullscreen ? 'Exit Fullscreen Feed' : 'Fullscreen Feed'}
+              aria-label={isFeedFullscreen ? 'Exit Fullscreen Feed' : 'Fullscreen Feed'}
+            >
+              {isFeedFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              <span className="fullscreen-btn-label">{isFeedFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+            </button>
           </div>
 
-          <div style={{ position: 'relative', width: '100%', borderRadius: '12px', overflow: 'hidden' }}>
+          <div className="fullscreen-panel-viewport" style={{ position: 'relative', width: '100%', borderRadius: '12px', overflow: 'hidden' }}>
             {!capturedSnapshot ? (
               <WebcamCapture
                 ref={webcamRef}
@@ -410,7 +431,19 @@ export default function CaptureAttendancePage() {
                 onFacingModeChange={setCameraFacingMode}
               />
             ) : (
-              <div className="webcam-viewport-wrapper">
+              <div
+                className="webcam-viewport-wrapper"
+                style={
+                  snapshotSize.width && snapshotSize.height
+                    ? {
+                        aspectRatio: `${snapshotSize.width} / ${snapshotSize.height}`,
+                        maxWidth: isFeedFullscreen
+                          ? `min(100%, calc((100dvh - 185px) * ${(snapshotSize.width / snapshotSize.height).toFixed(4)}))`
+                          : undefined
+                      }
+                    : undefined
+                }
+              >
                 <img
                   src={capturedSnapshot}
                   alt="Captured Group"

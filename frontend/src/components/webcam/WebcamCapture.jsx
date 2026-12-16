@@ -1,9 +1,12 @@
 import React, { useRef, useEffect, useState, forwardRef, useImperativeHandle } from 'react';
-import { Camera, RefreshCw, AlertCircle, SwitchCamera } from 'lucide-react';
+import { Camera, RefreshCw, AlertCircle, SwitchCamera, Maximize2, Minimize2 } from 'lucide-react';
+import { useFullscreen } from '../../utils/fullscreen';
 
 const WebcamCapture = forwardRef(({ onCapture, onStreamReady, onFacingModeChange, showOvalGuide = false, isOvalValid = false, ovalInstruction = '', defaultFacingMode = 'user' }, ref) => {
+  const containerRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const { isFullscreen, toggleFullscreen } = useFullscreen(containerRef);
   const [hasPermission, setHasPermission] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [videoDevices, setVideoDevices] = useState([]);
@@ -172,7 +175,10 @@ const WebcamCapture = forwardRef(({ onCapture, onStreamReady, onFacingModeChange
   };
 
   return (
-    <div style={{ position: 'relative', width: '100%', borderRadius: '14px', overflow: 'hidden', backgroundColor: '#0f172a' }}>
+    <div
+      ref={containerRef}
+      className={`fullscreen-camera-container${isFullscreen ? ' is-fullscreen' : ''}`}
+    >
       {hasPermission === false ? (
         <div style={{
           aspectRatio: '16 / 9',
@@ -229,51 +235,22 @@ const WebcamCapture = forwardRef(({ onCapture, onStreamReady, onFacingModeChange
             </>
           )}
 
-          {/* Camera switcher & Flip Cam toolbar */}
-          <div style={{
-            position: 'absolute',
-            top: '12px',
-            right: '12px',
-            zIndex: 30,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}>
+          {/* Camera switcher, Flip Cam & Fullscreen toolbar */}
+          <div className="webcam-controls-overlay">
             <button
               type="button"
               onClick={flipCamera}
               disabled={isSwitching}
+              className="webcam-toolbar-btn"
               title={facingMode === 'user' ? 'Flip to Back Camera' : 'Flip to Front Camera'}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: 'rgba(15, 23, 42, 0.8)',
-                color: '#ffffff',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                padding: '6px 10px',
-                borderRadius: '8px',
-                fontSize: '0.75rem',
-                fontWeight: 600,
-                cursor: isSwitching ? 'wait' : 'pointer',
-                backdropFilter: 'blur(4px)'
-              }}
+              style={{ cursor: isSwitching ? 'wait' : 'pointer' }}
             >
               <SwitchCamera size={15} />
               <span>{facingMode === 'user' ? 'Back Cam' : 'Front Cam'}</span>
             </button>
 
             {videoDevices.length > 1 && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: 'rgba(15, 23, 42, 0.8)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                padding: '5px 8px',
-                borderRadius: '8px',
-                backdropFilter: 'blur(4px)'
-              }}>
+              <div className="webcam-toolbar-pill">
                 <Camera size={14} color="#ffffff" />
                 <select
                   value={selectedDeviceId}
@@ -296,6 +273,16 @@ const WebcamCapture = forwardRef(({ onCapture, onStreamReady, onFacingModeChange
                 </select>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className={`webcam-toolbar-btn${isFullscreen ? ' active' : ''}`}
+              title={isFullscreen ? 'Exit Fullscreen Camera' : 'Fullscreen Camera'}
+              aria-label={isFullscreen ? 'Exit Fullscreen Camera' : 'Fullscreen Camera'}
+            >
+              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            </button>
           </div>
         </div>
       )}

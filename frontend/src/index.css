@@ -786,4 +786,318 @@ button, input, select, textarea {
     padding: 1.5rem 1.25rem;
     border-radius: 18px;
   }
+  .fullscreen-btn-label {
+    display: none;
+  }
+}
+
+/* =========================================================
+   FULLSCREEN TOGGLE BUTTONS & FULLSCREEN CONTAINER STYLES
+   ========================================================= */
+
+.fullscreen-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+  background-color: var(--bg-surface);
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.fullscreen-toggle-btn:hover {
+  background-color: var(--bg-surface-secondary);
+  border-color: #cbd5e1;
+  color: var(--text-main);
+}
+
+.fullscreen-toggle-btn.active {
+  background-color: var(--color-primary-50);
+  border-color: var(--color-primary-200);
+  color: var(--color-primary-700);
+  box-shadow: 0 1px 3px rgba(5, 150, 105, 0.14);
+}
+
+.fullscreen-camera-container {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background-color: #0f172a;
+}
+
+.webcam-controls-overlay {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.webcam-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.8);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.webcam-toolbar-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.95);
+  border-color: rgba(16, 185, 129, 0.7);
+}
+
+.webcam-toolbar-btn.active {
+  background: rgba(5, 150, 105, 0.9);
+  border-color: rgba(167, 243, 208, 0.7);
+}
+
+.webcam-toolbar-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 5px 8px;
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
+}
+
+/* Native Backdrop & Root App Fullscreen Styling */
+html::backdrop,
+:root::backdrop {
+  background-color: var(--bg-page);
+}
+
+html:fullscreen,
+html:-webkit-full-screen,
+html.app-fullscreen-mode {
+  background-color: var(--bg-page);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+html:fullscreen body,
+html:-webkit-full-screen body,
+html.app-fullscreen-mode body {
+  background-color: var(--bg-page);
+  height: 100%;
+  overflow: hidden;
+}
+
+html:fullscreen .app-container,
+html:-webkit-full-screen .app-container,
+html.app-fullscreen-mode .app-container {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  background-color: var(--bg-page);
+}
+
+html:fullscreen .main-content,
+html:-webkit-full-screen .main-content,
+html.app-fullscreen-mode .main-content {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+html:fullscreen .main-scroll-area,
+html:-webkit-full-screen .main-scroll-area,
+html.app-fullscreen-mode .main-scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html:fullscreen .navbar-header,
+html:-webkit-full-screen .navbar-header,
+html.app-fullscreen-mode .navbar-header {
+  background-color: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+}
+
+html:fullscreen .page-wrapper,
+html:-webkit-full-screen .page-wrapper,
+html.app-fullscreen-mode .page-wrapper {
+  max-width: 100%;
+  padding: 1.5rem 2.25rem;
+}
+
+@media (max-width: 768px) {
+  html:fullscreen .page-wrapper,
+  html:-webkit-full-screen .page-wrapper,
+  html.app-fullscreen-mode .page-wrapper {
+    padding: 0.9rem 0.875rem;
+  }
+}
+
+/* Element-Level Camera Fullscreen Container */
+.fullscreen-camera-container::backdrop {
+  background: #020617;
+}
+
+.fullscreen-camera-container.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+}
+
+.fullscreen-camera-container:fullscreen,
+.fullscreen-camera-container:-webkit-full-screen,
+.fullscreen-camera-container.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  border-radius: 0 !important;
+  background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.fullscreen-camera-container:fullscreen .webcam-viewport-wrapper,
+.fullscreen-camera-container:-webkit-full-screen .webcam-viewport-wrapper,
+.fullscreen-camera-container.is-fullscreen .webcam-viewport-wrapper {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: auto;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+}
+
+.fullscreen-camera-container:fullscreen .webcam-video-element,
+.fullscreen-camera-container:-webkit-full-screen .webcam-video-element,
+.fullscreen-camera-container.is-fullscreen .webcam-video-element {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.fullscreen-camera-container:fullscreen .webcam-controls-overlay,
+.fullscreen-camera-container:-webkit-full-screen .webcam-controls-overlay,
+.fullscreen-camera-container.is-fullscreen .webcam-controls-overlay {
+  top: 16px;
+  right: 16px;
+}
+
+.fullscreen-camera-container:fullscreen .camera-oval-guide,
+.fullscreen-camera-container:-webkit-full-screen .camera-oval-guide,
+.fullscreen-camera-container.is-fullscreen .camera-oval-guide {
+  width: min(300px, 66vw);
+  height: min(390px, 56vh);
+}
+
+/* Panel/Card Fullscreen Container (e.g. Live Classroom Feed + Capture Bar) */
+.fullscreen-panel-container::backdrop {
+  background: var(--bg-page);
+}
+
+.fullscreen-panel-container.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  margin: 0 !important;
+}
+
+.fullscreen-panel-container:fullscreen,
+.fullscreen-panel-container:-webkit-full-screen,
+.fullscreen-panel-container.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none !important;
+  border-radius: 0 !important;
+  border: none !important;
+  padding: 1.15rem 1.5rem !important;
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  overflow-y: auto;
+  box-shadow: none !important;
+  box-sizing: border-box;
+}
+
+.fullscreen-panel-container:fullscreen .card-header,
+.fullscreen-panel-container:-webkit-full-screen .card-header,
+.fullscreen-panel-container.is-fullscreen .card-header {
+  margin-bottom: 0;
+  padding: 0.75rem 1rem;
+  background: #ffffff;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
+}
+
+.fullscreen-panel-container:fullscreen .fullscreen-panel-viewport,
+.fullscreen-panel-container:-webkit-full-screen .fullscreen-panel-viewport,
+.fullscreen-panel-container.is-fullscreen .fullscreen-panel-viewport {
+  flex: 1;
+  min-height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+  border-radius: 16px !important;
+  padding: 0.5rem;
+  box-shadow: var(--shadow-lg);
+}
+
+.fullscreen-panel-container:fullscreen .fullscreen-camera-container,
+.fullscreen-panel-container:-webkit-full-screen .fullscreen-camera-container,
+.fullscreen-panel-container.is-fullscreen .fullscreen-camera-container {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+
+.fullscreen-panel-container:fullscreen .webcam-viewport-wrapper,
+.fullscreen-panel-container:-webkit-full-screen .webcam-viewport-wrapper,
+.fullscreen-panel-container.is-fullscreen .webcam-viewport-wrapper {
+  width: 100%;
+  max-width: min(100%, calc((100dvh - 185px) * 1.3333));
+  max-height: calc(100dvh - 185px);
+  height: auto;
+  margin: 0 auto;
+}
+
+.fullscreen-panel-container:fullscreen .webcam-video-element,
+.fullscreen-panel-container:-webkit-full-screen .webcam-video-element,
+.fullscreen-panel-container.is-fullscreen .webcam-video-element {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }

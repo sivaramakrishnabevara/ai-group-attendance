@@ -1,14 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Bell, Menu, User, LogOut, CheckCircle, AlertTriangle, ShieldCheck, KeyRound } from 'lucide-react';
+import { Bell, Menu, User, LogOut, CheckCircle, AlertTriangle, ShieldCheck, KeyRound, Maximize2, Minimize2 } from 'lucide-react';
 import api from '../../services/api';
+import { useFullscreen } from '../../utils/fullscreen';
 
 export default function Navbar({ onToggleSidebar }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [healthStatus, setHealthStatus] = useState('checking');
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const { isFullscreen, toggleFullscreen } = useFullscreen();
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('app-fullscreen-mode', isFullscreen);
+    return () => {
+      document.documentElement.classList.remove('app-fullscreen-mode');
+    };
+  }, [isFullscreen]);
 
   useEffect(() => {
     async function checkHealth() {
@@ -129,6 +138,18 @@ export default function Navbar({ onToggleSidebar }) {
             </>
           )}
         </div>
+
+        {/* Fullscreen Toggle Button */}
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          className={`fullscreen-toggle-btn${isFullscreen ? ' active' : ''}`}
+          title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+          aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+        >
+          {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          <span className="fullscreen-btn-label">{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+        </button>
 
         {/* Notifications Icon with Badge */}
         <Link

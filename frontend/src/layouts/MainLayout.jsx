@@ -36,7 +36,7 @@ export default function MainLayout() {
       {/* Main Content Area */}
       <div className="main-content">
         <Navbar onToggleSidebar={toggleSidebar} />
-        <main style={{ flex: 1, overflowY: 'auto' }}>
+        <main className="main-scroll-area" style={{ flex: 1, overflowY: 'auto' }}>
           <Outlet />
         </main>
       </div>
