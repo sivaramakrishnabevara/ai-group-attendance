@@ -2,6 +2,11 @@ const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const { logAudit } = require('../middleware/auditMiddleware');
 const { deleteUploadedFiles } = require('../utils/fileCleanup');
+const {
+  replaceJunctionMappings,
+  getTeacherAccessibleClassIds,
+  getTeacherAccessibleSubjectIds
+} = require('../utils/assignmentHelper');
 
 async function getAllTeachers(req, res, next) {
   try {
@@ -362,37 +367,50 @@ async function deactivateTeacher(req, res, next) {
 
 async function getTeacherDashboard(req, res, next) {
   try {
-    let [tRows] = await db.query('SELECT id, employee_id, department, designation FROM teachers WHERE user_id = ?', [req.user.id]);
+    let [tRows] = await db.query('SELECT id, employee_id, department, designation, user_id FROM teachers WHERE user_id = ?', [req.user.id]);
     if (tRows.length === 0) {
       if (req.user && req.user.role === 'ADMIN') {
-        [tRows] = await db.query('SELECT id, employee_id, department, designation FROM teachers WHERE is_active = TRUE LIMIT 1');
+        [tRows] = await db.query('SELECT id, employee_id, department, designation, user_id FROM teachers WHERE is_active = TRUE LIMIT 1');
       }
       if (!tRows || tRows.length === 0) {
         return res.status(404).json({ success: false, message: 'Teacher profile not found.' });
       }
     }
     const teacherId = tRows[0].id;
+    const targetUserId = tRows[0].user_id;
 
-    // Assigned Classes
-    const [assignedClasses] = await db.query(
-      `SELECT c.id, c.class_name, c.section, c.academic_year,
-              COUNT(DISTINCT cs.student_id) AS student_count
-       FROM teacher_classes tc
-       JOIN classes c ON tc.class_id = c.id
-       LEFT JOIN class_students cs ON c.id = cs.class_id AND cs.is_active = TRUE
-       WHERE tc.teacher_id = ? AND c.is_active = TRUE
-       GROUP BY c.id`,
-      [teacherId]
-    );
+    // Assigned Classes (explicitly assigned + classes mapped via subjects)
+    const { classIds } = await getTeacherAccessibleClassIds(targetUserId);
+    let assignedClasses = [];
+    if (classIds.length > 0) {
+      const classPlaceholders = classIds.map(() => '?').join(',');
+      const [rows] = await db.query(
+        `SELECT c.id, c.class_name, c.section, c.academic_year,
+                COUNT(DISTINCT cs.student_id) AS student_count
+         FROM classes c
+         LEFT JOIN class_students cs ON c.id = cs.class_id AND cs.is_active = TRUE
+         WHERE c.id IN (${classPlaceholders}) AND c.is_active = TRUE
+         GROUP BY c.id
+         ORDER BY c.class_name ASC`,
+        classIds
+      );
+      assignedClasses = rows;
+    }
 
-    // Assigned Subjects
-    const [assignedSubjects] = await db.query(
-      `SELECT s.id, s.subject_code, s.subject_name 
-       FROM teacher_subjects ts
-       JOIN subjects s ON ts.subject_id = s.id
-       WHERE ts.teacher_id = ? AND s.is_active = TRUE`,
-      [teacherId]
-    );
+    // Assigned Subjects (explicitly assigned + subjects belonging to assigned classes)
+    const { subjectIds } = await getTeacherAccessibleSubjectIds(targetUserId);
+    let assignedSubjects = [];
+    if (subjectIds.length > 0) {
+      const subjectPlaceholders = subjectIds.map(() => '?').join(',');
+      const [rows] = await db.query(
+        `SELECT s.id, s.subject_code, s.subject_name
+         FROM subjects s
+         WHERE s.id IN (${subjectPlaceholders}) AND s.is_active = TRUE
+         ORDER BY s.subject_code ASC`,
+        subjectIds
+      );
+      assignedSubjects = rows;
+    }
 
     // Today's attendance sessions for this teacher
     const [todaySessions] = await db.query(
@@ -459,35 +477,45 @@ async function getTeacherDashboard(req, res, next) {
 
 async function getMyClasses(req, res, next) {
   try {
-    let teacherId = null;
-    const [tRows] = await db.query('SELECT id FROM teachers WHERE user_id = ?', [req.user.id]);
-    if (tRows.length > 0) {
-      teacherId = tRows[0].id;
-    }
+    const { teacherId, classIds } = await getTeacherAccessibleClassIds(req.user.id);
 
     let classes = [];
-    if (teacherId) {
+    if (classIds.length > 0) {
+      const placeholders = classIds.map(() => '?').join(',');
       const [assigned] = await db.query(
         `SELECT c.id, c.class_name, c.section, c.academic_year, c.semester,
-                COUNT(DISTINCT cs.student_id) AS student_count
-         FROM teacher_classes tc
-         JOIN classes c ON tc.class_id = c.id
+                MAX(CASE WHEN tc.id IS NOT NULL THEN 1 ELSE 0 END) AS is_class_teacher,
+                COUNT(DISTINCT CASE WHEN st_act.is_active = TRUE THEN st_act.id END) AS student_count,
+                GROUP_CONCAT(DISTINCT COALESCE(clsub.subject_id, stsub.subject_id) ORDER BY COALESCE(clsub.subject_id, stsub.subject_id) SEPARATOR ',') AS assigned_subject_ids,
+                GROUP_CONCAT(DISTINCT CONCAT(sub_meta.subject_code, ' - ', sub_meta.subject_name) ORDER BY sub_meta.subject_code SEPARATOR ', ') AS assigned_subjects
+         FROM classes c
+         LEFT JOIN teacher_classes tc ON c.id = tc.class_id AND tc.teacher_id = ?
          LEFT JOIN class_students cs ON c.id = cs.class_id AND cs.is_active = TRUE
-         WHERE tc.teacher_id = ? AND c.is_active = TRUE
+         LEFT JOIN students st_act ON (st_act.class_id = c.id OR st_act.id = cs.student_id) AND st_act.is_active = TRUE
+         LEFT JOIN class_subjects clsub ON c.id = clsub.class_id
+         LEFT JOIN student_subjects stsub ON st_act.id = stsub.student_id
+         LEFT JOIN subjects sub_meta ON sub_meta.id = COALESCE(clsub.subject_id, stsub.subject_id) AND sub_meta.is_active = TRUE
+         WHERE c.id IN (${placeholders}) AND c.is_active = TRUE
          GROUP BY c.id
          ORDER BY c.class_name ASC`,
-        [teacherId]
+        [teacherId || 0, ...classIds]
       );
       classes = assigned;
     }
 
-    // Fallback ONLY for ADMIN (teachers must strictly see only their assigned classes)
+    // Fallback ONLY for ADMIN (teachers must strictly see only their accessible classes)
     if (req.user.role === 'ADMIN' && classes.length === 0) {
       const [allClasses] = await db.query(
         `SELECT c.id, c.class_name, c.section, c.academic_year, c.semester,
-                COUNT(DISTINCT cs.student_id) AS student_count
+                1 AS is_class_teacher,
+                COUNT(DISTINCT CASE WHEN st_act.is_active = TRUE THEN st_act.id END) AS student_count,
+                GROUP_CONCAT(DISTINCT clsub.subject_id ORDER BY clsub.subject_id SEPARATOR ',') AS assigned_subject_ids,
+                GROUP_CONCAT(DISTINCT CONCAT(sub_meta.subject_code, ' - ', sub_meta.subject_name) ORDER BY sub_meta.subject_code SEPARATOR ', ') AS assigned_subjects
          FROM classes c
          LEFT JOIN class_students cs ON c.id = cs.class_id AND cs.is_active = TRUE
+         LEFT JOIN students st_act ON (st_act.class_id = c.id OR st_act.id = cs.student_id) AND st_act.is_active = TRUE
+         LEFT JOIN class_subjects clsub ON c.id = clsub.class_id
+         LEFT JOIN subjects sub_meta ON sub_meta.id = clsub.subject_id AND sub_meta.is_active = TRUE
          WHERE c.is_active = TRUE
          GROUP BY c.id
          ORDER BY c.class_name ASC`
@@ -495,7 +523,19 @@ async function getMyClasses(req, res, next) {
       classes = allClasses;
     }
 
-    res.json({ success: true, data: classes });
+    const formatted = classes.map((c) => {
+      const subjectIds = c.assigned_subject_ids
+        ? String(c.assigned_subject_ids).split(',').map((v) => Number(v)).filter((v) => Number.isInteger(v) && v > 0)
+        : [];
+      return {
+        ...c,
+        is_class_teacher: Boolean(c.is_class_teacher),
+        assigned_subject_ids: subjectIds,
+        subject_ids: subjectIds
+      };
+    });
+
+    res.json({ success: true, data: formatted });
   } catch (err) {
     next(err);
   }
@@ -503,26 +543,22 @@ async function getMyClasses(req, res, next) {
 
 async function getMySubjects(req, res, next) {
   try {
-    let teacherId = null;
-    const [tRows] = await db.query('SELECT id FROM teachers WHERE user_id = ?', [req.user.id]);
-    if (tRows.length > 0) {
-      teacherId = tRows[0].id;
-    }
+    const { subjectIds } = await getTeacherAccessibleSubjectIds(req.user.id);
 
     let subjects = [];
-    if (teacherId) {
+    if (subjectIds.length > 0) {
+      const placeholders = subjectIds.map(() => '?').join(',');
       const [assigned] = await db.query(
         `SELECT s.id, s.subject_code, s.subject_name, s.description
-         FROM teacher_subjects ts
-         JOIN subjects s ON ts.subject_id = s.id
-         WHERE ts.teacher_id = ? AND s.is_active = TRUE
+         FROM subjects s
+         WHERE s.id IN (${placeholders}) AND s.is_active = TRUE
          ORDER BY s.subject_code ASC`,
-        [teacherId]
+        subjectIds
       );
       subjects = assigned;
     }
 
-    // Fallback ONLY for ADMIN (teachers must strictly see only their assigned subjects)
+    // Fallback ONLY for ADMIN (teachers must strictly see only their accessible subjects)
     if (req.user.role === 'ADMIN' && subjects.length === 0) {
       const [allSubjects] = await db.query(
         `SELECT s.id, s.subject_code, s.subject_name, s.description
@@ -584,14 +620,7 @@ async function getMySessions(req, res, next) {
 }
 
 async function replaceTeacherAssignments(connection, tableName, columnName, teacherId, ids) {
-  await connection.query(`DELETE FROM ${tableName} WHERE teacher_id = ?`, [teacherId]);
-  const uniqueIds = [...new Set((ids || []).map((v) => Number(v)).filter((v) => Number.isInteger(v) && v > 0))];
-  for (const itemId of uniqueIds) {
-    await connection.query(
-      `INSERT INTO ${tableName} (teacher_id, ${columnName}, created_at) VALUES (?, ?, NOW())`,
-      [teacherId, itemId]
-    );
-  }
+  const uniqueIds = await replaceJunctionMappings(connection, tableName, 'teacher_id', columnName, teacherId, ids);
   return uniqueIds.length;
 }
 

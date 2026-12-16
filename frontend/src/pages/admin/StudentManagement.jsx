@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
@@ -28,8 +28,10 @@ import {
 } from 'lucide-react';
 
 export default function StudentManagement() {
+  const navigate = useNavigate();
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
+  const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -72,21 +74,34 @@ export default function StudentManagement() {
     gender: 'MALE',
     address: '',
     admissionDate: '',
-    lowAttendanceThreshold: 75.0
+    lowAttendanceThreshold: 75.0,
+    subjectIds: []
   });
+
+  const getClassSubjectIds = (clsId) => {
+    const matched = classes.find((c) => Number(c.id) === Number(clsId));
+    if (!matched) return [];
+    if (Array.isArray(matched.subject_ids)) return matched.subject_ids.map(Number);
+    if (Array.isArray(matched.assigned_subject_ids)) return matched.assigned_subject_ids.map(Number);
+    return [];
+  };
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [resStu, resCls] = await Promise.all([
+      const [resStu, resCls, resSub] = await Promise.all([
         api.get('/students', { params: { search, classId: selectedClassId } }),
-        api.get(isAdmin ? '/classes' : '/teachers/my-classes')
+        api.get(isAdmin ? '/classes' : '/teachers/my-classes'),
+        api.get('/subjects')
       ]);
       if (resStu.data && resStu.data.success) {
         setStudents(resStu.data.data);
       }
       if (resCls.data && resCls.data.success) {
         setClasses(resCls.data.data);
+      }
+      if (resSub.data && resSub.data.success) {
+        setSubjects(resSub.data.data || []);
       }
     } catch (err) {
       showError(err.response?.data?.message || 'Failed to fetch student directory.');
@@ -101,6 +116,7 @@ export default function StudentManagement() {
 
   const handleOpenCreate = () => {
     setEditingStudent(null);
+    const defaultClassId = classes[0]?.id || '';
     setFormData({
       fullName: '',
       email: '',
@@ -108,7 +124,7 @@ export default function StudentManagement() {
       password: '1234',
       studentId: `STU${String(Date.now()).slice(-4)}`,
       rollNumber: '',
-      classId: classes[0]?.id || '',
+      classId: defaultClassId,
       parentName: '',
       parentPhone: '',
       parentEmail: '',
@@ -117,7 +133,8 @@ export default function StudentManagement() {
       gender: 'MALE',
       address: '',
       admissionDate: new Date().toISOString().split('T')[0],
-      lowAttendanceThreshold: 75.0
+      lowAttendanceThreshold: 75.0,
+      subjectIds: getClassSubjectIds(defaultClassId)
     });
     setCapturedImage(null);
     setCapturedFile(null);
@@ -128,6 +145,11 @@ export default function StudentManagement() {
 
   const handleOpenEdit = (stu) => {
     setEditingStudent(stu);
+    const initialSubjects = Array.isArray(stu.subject_ids)
+      ? stu.subject_ids.map(Number)
+      : Array.isArray(stu.assigned_subject_ids)
+      ? stu.assigned_subject_ids.map(Number)
+      : [];
     setFormData({
       fullName: stu.full_name || '',
       email: stu.email || '',
@@ -144,7 +166,8 @@ export default function StudentManagement() {
       gender: stu.gender || 'MALE',
       address: stu.address || '',
       admissionDate: stu.admission_date ? stu.admission_date.split('T')[0] : '',
-      lowAttendanceThreshold: stu.low_attendance_threshold || 75.0
+      lowAttendanceThreshold: stu.low_attendance_threshold || 75.0,
+      subjectIds: initialSubjects.length > 0 ? initialSubjects : getClassSubjectIds(stu.class_id)
     });
     setCapturedImage(null);
     setCapturedFile(null);
@@ -263,10 +286,18 @@ export default function StudentManagement() {
           showError(`Student saved, but face enrollment notice: ${faceMsg}`);
         }
       } else {
-        showSuccess(editingStudent ? 'Student details updated.' : 'Student enrolled successfully.');
+        showSuccess(
+          editingStudent
+            ? 'Student details updated.'
+            : 'Student enrolled! Opening 5-Pose Biometric Registration...'
+        );
       }
 
       setModalOpen(false);
+      if (!editingStudent && targetId && !capturedFile) {
+        navigate(`/student/face-register?studentId=${targetId}`);
+        return;
+      }
       fetchData();
     } catch (err) {
       showError(err.response?.data?.message || 'Failed to save student.');
@@ -354,7 +385,7 @@ export default function StudentManagement() {
               <tr>
                 <th>Student</th>
                 <th>Roll No</th>
-                <th>Class & Section</th>
+                <th>Class &amp; Subjects</th>
                 <th>Face Profile</th>
                 <th>Threshold</th>
                 <th>Parent Info</th>
@@ -363,7 +394,7 @@ export default function StudentManagement() {
             </thead>
             <tbody>
               {students.map((stu) => {
-                const faceStatus = stu.face_status || 'PENDING';
+                const faceStatus = stu.face_registration_status || stu.face_status || 'PENDING';
                 return (
                   <tr key={stu.id}>
                     <td>
@@ -378,6 +409,11 @@ export default function StudentManagement() {
                     <td>
                       <div style={{ fontWeight: 500 }}>{stu.class_name || 'Unassigned'}</div>
                       <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Section: {stu.section || '-'}</div>
+                      {stu.assigned_subjects && (
+                        <div style={{ fontSize: '0.7rem', color: '#047857', marginTop: '2px', fontWeight: 600 }}>
+                          {stu.assigned_subjects}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -390,7 +426,7 @@ export default function StudentManagement() {
                         >
                           <Camera size={12} /> Snap Photo
                         </button>
-                        {faceStatus !== 'COMPLETED' && (
+                        {faceStatus !== 'COMPLETED' || Number(stu.face_images_count || 0) < 5 ? (
                           <Link
                             to={`/student/face-register?studentId=${stu.id}`}
                             className="btn btn-secondary btn-sm"
@@ -399,7 +435,7 @@ export default function StudentManagement() {
                           >
                             5-Pose
                           </Link>
-                        )}
+                        ) : null}
                       </div>
                     </td>
                     <td>
@@ -593,7 +629,15 @@ export default function StudentManagement() {
                 required
                 className="form-select"
                 value={formData.classId}
-                onChange={(e) => setFormData({ ...formData, classId: e.target.value })}
+                onChange={(e) => {
+                  const nextClassId = e.target.value;
+                  const inherited = getClassSubjectIds(nextClassId);
+                  setFormData((prev) => ({
+                    ...prev,
+                    classId: nextClassId,
+                    subjectIds: !editingStudent ? inherited : (prev.subjectIds?.length ? prev.subjectIds : inherited)
+                  }));
+                }}
               >
                 <option value="">Select Class...</option>
                 {classes.map((c) => (
@@ -615,6 +659,55 @@ export default function StudentManagement() {
                 value={formData.lowAttendanceThreshold}
                 onChange={(e) => setFormData({ ...formData, lowAttendanceThreshold: parseFloat(e.target.value) || 75 })}
               />
+            </div>
+
+            <div className="form-group span-2-desktop">
+              <label className="form-label">
+                Enrolled Subjects ({(formData.subjectIds || []).length} selected)
+              </label>
+              <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '6px' }}>
+                Auto-inherited from the selected class. Subject teachers for checked subjects can access this student to take attendance.
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', maxHeight: '140px', overflowY: 'auto' }}>
+                {subjects.map((sub) => {
+                  const selected = (formData.subjectIds || []).includes(Number(sub.id));
+                  return (
+                    <label
+                      key={sub.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '7px 10px',
+                        borderRadius: '8px',
+                        border: `1px solid ${selected ? '#10b981' : '#cbd5e1'}`,
+                        backgroundColor: selected ? '#ecfdf5' : '#ffffff',
+                        cursor: 'pointer',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        color: '#0f172a'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={() => {
+                          const subId = Number(sub.id);
+                          setFormData((prev) => {
+                            const current = prev.subjectIds || [];
+                            const exists = current.includes(subId);
+                            return {
+                              ...prev,
+                              subjectIds: exists ? current.filter((x) => x !== subId) : [...current, subId]
+                            };
+                          });
+                        }}
+                      />
+                      <span>{sub.subject_code} — {sub.subject_name}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="form-group">

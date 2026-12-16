@@ -13,6 +13,7 @@ async function getAllSubjects(req, res, next) {
         s.description,
         s.is_active,
         s.created_at,
+        COUNT(DISTINCT t.id) AS teacher_count,
         GROUP_CONCAT(DISTINCT u.full_name SEPARATOR ', ') AS assigned_teachers
       FROM subjects s
       LEFT JOIN teacher_subjects ts ON s.id = ts.subject_id

@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const { logAudit } = require('../middleware/auditMiddleware');
+const { replaceJunctionMappings } = require('../utils/assignmentHelper');
 
 async function getAllClasses(req, res, next) {
   try {
@@ -14,13 +15,20 @@ async function getAllClasses(req, res, next) {
         c.semester,
         c.is_active,
         c.created_at,
-        COUNT(DISTINCT cs.student_id) AS student_count,
-        GROUP_CONCAT(DISTINCT u.full_name SEPARATOR ', ') AS assigned_teachers
+        COUNT(DISTINCT CASE WHEN s_stu.is_active = TRUE THEN s_stu.id END) AS student_count,
+        COUNT(DISTINCT tc.teacher_id) AS teacher_count,
+        COUNT(DISTINCT csub.subject_id) AS subject_count,
+        GROUP_CONCAT(DISTINCT u.full_name SEPARATOR ', ') AS assigned_teachers,
+        GROUP_CONCAT(DISTINCT sub.subject_code ORDER BY sub.subject_code SEPARATOR ', ') AS assigned_subjects,
+        GROUP_CONCAT(DISTINCT csub.subject_id SEPARATOR ',') AS assigned_subject_ids
       FROM classes c
       LEFT JOIN class_students cs ON c.id = cs.class_id AND cs.is_active = TRUE
+      LEFT JOIN students s_stu ON (s_stu.id = cs.student_id OR s_stu.class_id = c.id)
       LEFT JOIN teacher_classes tc ON c.id = tc.class_id
       LEFT JOIN teachers t ON tc.teacher_id = t.id AND t.is_active = TRUE
       LEFT JOIN users u ON t.user_id = u.id
+      LEFT JOIN class_subjects csub ON c.id = csub.class_id
+      LEFT JOIN subjects sub ON csub.subject_id = sub.id AND sub.is_active = TRUE
       WHERE 1=1
     `;
 
@@ -40,7 +48,13 @@ async function getAllClasses(req, res, next) {
     query += ` GROUP BY c.id ORDER BY c.class_name ASC, c.section ASC`;
 
     const [classes] = await db.query(query, params);
-    res.json({ success: true, data: classes });
+    const formatted = classes.map((c) => ({
+      ...c,
+      subject_ids: c.assigned_subject_ids
+        ? String(c.assigned_subject_ids).split(',').map((n) => Number(n)).filter(Boolean)
+        : []
+    }));
+    res.json({ success: true, data: formatted });
   } catch (err) {
     next(err);
   }
@@ -80,12 +94,23 @@ async function getClassById(req, res, next) {
       [id]
     );
 
+    // Assigned subjects
+    const [subjects] = await db.query(
+      `SELECT sub.id, sub.subject_code, sub.subject_name
+       FROM class_subjects cs
+       JOIN subjects sub ON cs.subject_id = sub.id
+       WHERE cs.class_id = ? AND sub.is_active = TRUE
+       ORDER BY sub.subject_code ASC`,
+      [id]
+    );
+
     res.json({
       success: true,
       data: {
         ...classData,
         students,
-        teachers
+        teachers,
+        subjects
       }
     });
   } catch (err) {
@@ -94,8 +119,9 @@ async function getClassById(req, res, next) {
 }
 
 async function createClass(req, res, next) {
+  const connection = await db.getConnection();
   try {
-    const { className, section, academicYear, semester } = req.body;
+    const { className, section, academicYear, semester, subjectIds } = req.body;
 
     if (!className || !section || !academicYear) {
       return res.status(400).json({
@@ -104,29 +130,39 @@ async function createClass(req, res, next) {
       });
     }
 
-    const [exist] = await db.query(
+    await connection.beginTransaction();
+
+    const [exist] = await connection.query(
       'SELECT id FROM classes WHERE class_name = ? AND section = ? AND academic_year = ?',
       [className.trim(), section.trim(), academicYear.trim()]
     );
 
     if (exist.length > 0) {
+      await connection.rollback();
       return res.status(400).json({
         success: false,
         message: 'A class with this Name, Section, and Academic Year already exists.'
       });
     }
 
-    const [result] = await db.query(
+    const [result] = await connection.query(
       `INSERT INTO classes (class_name, section, academic_year, semester, is_active, created_at)
        VALUES (?, ?, ?, ?, TRUE, NOW())`,
       [className.trim(), section.trim(), academicYear.trim(), semester ? semester.trim() : null]
     );
+    const newClassId = result.insertId;
+
+    if (Array.isArray(subjectIds) && subjectIds.length > 0) {
+      await replaceJunctionMappings(connection, 'class_subjects', 'class_id', 'subject_id', newClassId, subjectIds);
+    }
+
+    await connection.commit();
 
     await logAudit({
       userId: req.user.id,
       action: 'CLASS_CREATED',
       entityType: 'CLASS',
-      entityId: result.insertId,
+      entityId: newClassId,
       description: `Created class ${className} - Sec ${section} (${academicYear})`,
       req
     });
@@ -134,24 +170,30 @@ async function createClass(req, res, next) {
     res.status(201).json({
       success: true,
       message: 'Class created successfully.',
-      classId: result.insertId
+      classId: newClassId
     });
   } catch (err) {
+    await connection.rollback();
     next(err);
+  } finally {
+    connection.release();
   }
 }
 
 async function updateClass(req, res, next) {
+  const connection = await db.getConnection();
   try {
     const { id } = req.params;
-    const { className, section, academicYear, semester, isActive } = req.body;
+    const { className, section, academicYear, semester, isActive, subjectIds } = req.body;
 
-    const [exist] = await db.query('SELECT id FROM classes WHERE id = ?', [id]);
+    await connection.beginTransaction();
+    const [exist] = await connection.query('SELECT id FROM classes WHERE id = ?', [id]);
     if (exist.length === 0) {
+      await connection.rollback();
       return res.status(404).json({ success: false, message: 'Class not found.' });
     }
 
-    await db.query(
+    await connection.query(
       `UPDATE classes 
        SET class_name = COALESCE(?, class_name),
            section = COALESCE(?, section),
@@ -159,8 +201,14 @@ async function updateClass(req, res, next) {
            semester = COALESCE(?, semester),
            is_active = COALESCE(?, is_active)
        WHERE id = ?`,
-      [className, section, academicYear, semester, isActive, id]
+      [className ?? null, section ?? null, academicYear ?? null, semester ?? null, isActive ?? null, id]
     );
+
+    if (Array.isArray(subjectIds)) {
+      await replaceJunctionMappings(connection, 'class_subjects', 'class_id', 'subject_id', id, subjectIds);
+    }
+
+    await connection.commit();
 
     await logAudit({
       userId: req.user.id,
@@ -173,7 +221,47 @@ async function updateClass(req, res, next) {
 
     res.json({ success: true, message: 'Class updated successfully.' });
   } catch (err) {
+    await connection.rollback();
     next(err);
+  } finally {
+    connection.release();
+  }
+}
+
+async function assignClassSubjects(req, res, next) {
+  const connection = await db.getConnection();
+  try {
+    const { id } = req.params;
+    const { subjectIds } = req.body;
+    if (!Array.isArray(subjectIds)) {
+      return res.status(400).json({ success: false, message: 'subjectIds must be an array.' });
+    }
+
+    await connection.beginTransaction();
+    const [exist] = await connection.query('SELECT id FROM classes WHERE id = ?', [id]);
+    if (exist.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, message: 'Class not found.' });
+    }
+
+    const saved = await replaceJunctionMappings(connection, 'class_subjects', 'class_id', 'subject_id', id, subjectIds);
+    await connection.commit();
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'CLASS_SUBJECTS_ASSIGNED',
+      entityType: 'CLASS',
+      entityId: id,
+      description: `Assigned ${saved.length} subjects to class ID ${id}`,
+      req
+    });
+
+    res.json({ success: true, message: 'Class subjects updated successfully.', count: saved.length });
+  } catch (err) {
+    await connection.rollback();
+    next(err);
+  } finally {
+    connection.release();
   }
 }
 
@@ -202,5 +290,6 @@ module.exports = {
   getClassById,
   createClass,
   updateClass,
+  assignClassSubjects,
   deactivateClass
 };

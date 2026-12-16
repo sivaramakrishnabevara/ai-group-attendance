@@ -5,6 +5,7 @@ const aiService = require('../services/aiService');
 const { logAudit } = require('../middleware/auditMiddleware');
 const { createNotification, notifyAdmins } = require('../services/notificationService');
 const { sendAbsenceNotificationEmail, sendSessionFinalizedEmail } = require('../services/emailService');
+const { canTeacherTakeAttendance } = require('../utils/assignmentHelper');
 
 async function createSession(req, res, next) {
   try {
@@ -20,26 +21,17 @@ async function createSession(req, res, next) {
     // Determine teacher ID and enforce class/subject assignment for TEACHER role
     let teacherId = null;
     if (req.user.role === 'TEACHER') {
-      const [tRows] = await db.query('SELECT id FROM teachers WHERE user_id = ?', [req.user.id]);
-      if (tRows.length === 0) {
+      const access = await canTeacherTakeAttendance(req.user.id, classId, subjectId);
+      if (!access.teacherId) {
         return res.status(403).json({ success: false, message: 'Teacher profile not found for user.' });
       }
-      teacherId = tRows[0].id;
-
-      const [[assignedClass]] = await db.query(
-        'SELECT id FROM teacher_classes WHERE teacher_id = ? AND class_id = ? LIMIT 1',
-        [teacherId, classId]
-      );
-      const [[assignedSubject]] = await db.query(
-        'SELECT id FROM teacher_subjects WHERE teacher_id = ? AND subject_id = ? LIMIT 1',
-        [teacherId, subjectId]
-      );
-      if (!assignedClass || !assignedSubject) {
+      if (!access.allowed) {
         return res.status(403).json({
           success: false,
           message: 'You are only authorized to take attendance for classes and subjects assigned to you by the Administrator.'
         });
       }
+      teacherId = access.teacherId;
     } else if (req.body.teacherId) {
       teacherId = req.body.teacherId;
     } else {
@@ -51,15 +43,19 @@ async function createSession(req, res, next) {
       teacherId = tRows.length > 0 ? tRows[0].teacher_id : 1;
     }
 
-    // Fetch all active students in this class
+    // Fetch all active students in this class (filtered by subject if student_subjects are mapped)
     const [classStudents] = await db.query(
       `SELECT s.id AS student_table_id, s.student_id, s.roll_number, u.full_name, u.email
        FROM students s
        JOIN users u ON s.user_id = u.id
        WHERE (s.class_id = ? OR s.id IN (SELECT student_id FROM class_students WHERE class_id = ? AND is_active = TRUE))
+         AND (
+           NOT EXISTS (SELECT 1 FROM student_subjects ss_any WHERE ss_any.student_id = s.id)
+           OR EXISTS (SELECT 1 FROM student_subjects ss_m WHERE ss_m.student_id = s.id AND ss_m.subject_id = ?)
+         )
          AND s.is_active = TRUE AND u.is_active = TRUE
        ORDER BY s.roll_number ASC, u.full_name ASC`,
-      [classId, classId]
+      [classId, classId, subjectId]
     );
 
     const totalStudents = classStudents.length;
@@ -175,6 +171,17 @@ async function captureAndRecognizeGroup(req, res, next) {
     }
 
     const session = sessions[0];
+    if (req.user.role === 'TEACHER') {
+      const access = await canTeacherTakeAttendance(req.user.id, session.class_id, session.subject_id);
+      if (!access.allowed && session.teacher_id !== access.teacherId) {
+        connection.release();
+        return res.status(403).json({
+          success: false,
+          message: 'You are not authorized to capture attendance for this session.'
+        });
+      }
+    }
+
     if (session.status === 'FINALIZED') {
       connection.release();
       return res.status(400).json({
@@ -183,7 +190,7 @@ async function captureAndRecognizeGroup(req, res, next) {
       });
     }
 
-    // Fetch all active enrolled students in this class
+    // Fetch all active enrolled students in this class & subject
     const [enrolledStudents] = await connection.query(
       `SELECT 
          s.id AS student_table_id,
@@ -197,9 +204,13 @@ async function captureAndRecognizeGroup(req, res, next) {
        FROM students s
        JOIN users u ON s.user_id = u.id
        WHERE (s.class_id = ? OR s.id IN (SELECT student_id FROM class_students WHERE class_id = ? AND is_active = TRUE))
+         AND (
+           NOT EXISTS (SELECT 1 FROM student_subjects ss_any WHERE ss_any.student_id = s.id)
+           OR EXISTS (SELECT 1 FROM student_subjects ss_m WHERE ss_m.student_id = s.id AND ss_m.subject_id = ?)
+         )
          AND s.is_active = TRUE AND u.is_active = TRUE
        ORDER BY s.roll_number ASC, u.full_name ASC`,
-      [session.class_id, session.class_id]
+      [session.class_id, session.class_id, session.subject_id]
     );
 
     // Fetch all enrolled face embeddings for these students
@@ -444,14 +455,28 @@ async function getSessionDetails(req, res, next) {
 
     const session = sessions[0];
 
+    if (req.user.role === 'TEACHER') {
+      const access = await canTeacherTakeAttendance(req.user.id, session.class_id, session.subject_id);
+      if (!access.allowed && session.teacher_id !== access.teacherId) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not authorized to view this attendance session.'
+        });
+      }
+    }
+
     // If session is OPEN, ensure all active students have an attendance record (default ABSENT)
     if (session.status === 'OPEN') {
       const [classStudents] = await db.query(
         `SELECT s.id AS student_table_id
          FROM students s
          WHERE (s.class_id = ? OR s.id IN (SELECT student_id FROM class_students WHERE class_id = ? AND is_active = TRUE))
+           AND (
+             NOT EXISTS (SELECT 1 FROM student_subjects ss_any WHERE ss_any.student_id = s.id)
+             OR EXISTS (SELECT 1 FROM student_subjects ss_m WHERE ss_m.student_id = s.id AND ss_m.subject_id = ?)
+           )
            AND s.is_active = TRUE`,
-        [session.class_id, session.class_id]
+        [session.class_id, session.class_id, session.subject_id]
       );
 
       for (const cs of classStudents) {
@@ -536,7 +561,7 @@ async function updateAttendanceRecord(req, res, next) {
     }
 
     const [records] = await db.query(
-      `SELECT ar.*, ses.status AS session_status 
+      `SELECT ar.*, ses.status AS session_status, ses.class_id, ses.subject_id, ses.teacher_id 
        FROM attendance_records ar
        JOIN attendance_sessions ses ON ar.session_id = ses.id
        WHERE (ar.id = ? OR ar.student_id = ?) AND ar.session_id = ? LIMIT 1`,
@@ -545,6 +570,16 @@ async function updateAttendanceRecord(req, res, next) {
 
     if (records.length === 0) {
       return res.status(404).json({ success: false, message: 'Attendance record not found.' });
+    }
+
+    if (req.user.role === 'TEACHER') {
+      const access = await canTeacherTakeAttendance(req.user.id, records[0].class_id, records[0].subject_id);
+      if (!access.allowed && records[0].teacher_id !== access.teacherId) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not authorized to modify records for this session.'
+        });
+      }
     }
 
     if (records[0].session_status === 'FINALIZED' && req.user.role !== 'ADMIN') {
@@ -615,6 +650,16 @@ async function submitSession(req, res, next) {
     }
 
     const session = sessions[0];
+    if (req.user.role === 'TEACHER') {
+      const access = await canTeacherTakeAttendance(req.user.id, session.class_id, session.subject_id);
+      if (!access.allowed && session.teacher_id !== access.teacherId) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not authorized to submit this attendance session.'
+        });
+      }
+    }
+
     if (session.status === 'FINALIZED') {
       return res.status(400).json({ success: false, message: 'Session is already finalized.' });
     }
@@ -624,8 +669,12 @@ async function submitSession(req, res, next) {
       `SELECT s.id AS student_table_id
        FROM students s
        WHERE (s.class_id = ? OR s.id IN (SELECT student_id FROM class_students WHERE class_id = ? AND is_active = TRUE))
+         AND (
+           NOT EXISTS (SELECT 1 FROM student_subjects ss_any WHERE ss_any.student_id = s.id)
+           OR EXISTS (SELECT 1 FROM student_subjects ss_m WHERE ss_m.student_id = s.id AND ss_m.subject_id = ?)
+         )
          AND s.is_active = TRUE`,
-      [session.class_id, session.class_id]
+      [session.class_id, session.class_id, session.subject_id]
     );
 
     for (const cs of classStudents) {

@@ -59,9 +59,16 @@ export default function TeacherClassesPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <span style={{ fontSize: '0.8125rem', color: '#64748b', fontWeight: 600 }}>Enrolled Roster:</span>
-                <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#0f172a' }}>{c.student_count || 0} Students</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '0.8125rem', color: '#64748b', fontWeight: 600 }}>Enrolled Roster:</span>
+                  <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#0f172a' }}>{c.student_count || 0} Students</span>
+                </div>
+                {c.assigned_subjects && (
+                  <div style={{ fontSize: '0.75rem', color: '#047857', fontWeight: 600 }}>
+                    Subjects: {c.assigned_subjects}
+                  </div>
+                )}
               </div>
 
               <Link to={`/teacher/capture?classId=${c.id}`} className="btn btn-primary btn-sm" style={{ marginTop: 'auto' }}>

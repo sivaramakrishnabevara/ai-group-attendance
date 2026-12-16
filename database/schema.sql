@@ -22,6 +22,8 @@ DROP TABLE IF EXISTS attendance_records;
 DROP TABLE IF EXISTS attendance_sessions;
 DROP TABLE IF EXISTS face_embeddings;
 DROP TABLE IF EXISTS student_face_profiles;
+DROP TABLE IF EXISTS student_subjects;
+DROP TABLE IF EXISTS class_subjects;
 DROP TABLE IF EXISTS teacher_subjects;
 DROP TABLE IF EXISTS teacher_classes;
 DROP TABLE IF EXISTS class_students;
@@ -192,6 +194,44 @@ CREATE TABLE teacher_subjects (
     UNIQUE KEY unique_teacher_subject (teacher_id, subject_id),
     INDEX idx_teacher_subjects_teacher (teacher_id),
     INDEX idx_teacher_subjects_subject (subject_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =========================================================
+-- 8B. CLASS SUBJECTS
+-- =========================================================
+CREATE TABLE class_subjects (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    class_id BIGINT UNSIGNED NOT NULL,
+    subject_id BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_class_subjects_class
+        FOREIGN KEY (class_id) REFERENCES classes(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_class_subjects_subject
+        FOREIGN KEY (subject_id) REFERENCES subjects(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    UNIQUE KEY unique_class_subject (class_id, subject_id),
+    INDEX idx_class_subjects_class (class_id),
+    INDEX idx_class_subjects_subject (subject_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =========================================================
+-- 8C. STUDENT SUBJECTS
+-- =========================================================
+CREATE TABLE student_subjects (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    student_id BIGINT UNSIGNED NOT NULL,
+    subject_id BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_student_subjects_student
+        FOREIGN KEY (student_id) REFERENCES students(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_student_subjects_subject
+        FOREIGN KEY (subject_id) REFERENCES subjects(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    UNIQUE KEY unique_student_subject (student_id, subject_id),
+    INDEX idx_student_subjects_student (student_id),
+    INDEX idx_student_subjects_subject (subject_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =========================================================

@@ -5,6 +5,12 @@ const { logAudit } = require('../middleware/auditMiddleware');
 const aiService = require('../services/aiService');
 const { createNotification } = require('../services/notificationService');
 const { deleteUploadedFiles } = require('../utils/fileCleanup');
+const {
+  replaceJunctionMappings,
+  getTeacherAccessibleClassIds,
+  buildTeacherStudentAccessClause,
+  canTeacherAccessStudent
+} = require('../utils/assignmentHelper');
 
 const VALID_POSES = {
   1: 'natural_front',
@@ -13,18 +19,6 @@ const VALID_POSES = {
   4: 'slight_up_down',
   5: 'natural_front'
 };
-
-async function isClassAssignedToTeacher(userId, classId) {
-  const [[row]] = await db.query(
-    `SELECT tc.id
-     FROM teacher_classes tc
-     JOIN teachers t ON tc.teacher_id = t.id
-     WHERE t.user_id = ? AND tc.class_id = ?
-     LIMIT 1`,
-    [userId, classId]
-  );
-  return Boolean(row);
-}
 
 async function getAllStudents(req, res, next) {
   try {
@@ -53,13 +47,17 @@ async function getAllStudents(req, res, next) {
         u.profile_image,
         c.class_name,
         c.section,
-        COALESCE(fp.registration_status, 'PENDING') AS face_registration_status,
-        COALESCE(fp.images_count, 0) AS face_images_count,
-        fp.quality_score AS face_quality_score
+        COALESCE(MAX(fp.registration_status), 'PENDING') AS face_registration_status,
+        COALESCE(MAX(fp.images_count), 0) AS face_images_count,
+        MAX(fp.quality_score) AS face_quality_score,
+        GROUP_CONCAT(DISTINCT CONCAT(sub.subject_code, ' - ', sub.subject_name) ORDER BY sub.subject_code SEPARATOR ', ') AS assigned_subjects,
+        GROUP_CONCAT(DISTINCT sub.id ORDER BY sub.id SEPARATOR ',') AS assigned_subject_ids
       FROM students s
       JOIN users u ON s.user_id = u.id
       JOIN classes c ON s.class_id = c.id
       LEFT JOIN student_face_profiles fp ON s.id = fp.student_id
+      LEFT JOIN student_subjects stsub ON s.id = stsub.student_id
+      LEFT JOIN subjects sub ON stsub.subject_id = sub.id AND sub.is_active = TRUE
       WHERE 1=1
     `;
 
@@ -72,33 +70,41 @@ async function getAllStudents(req, res, next) {
     }
 
     if (classId) {
-      query += ` AND s.class_id = ?`;
-      params.push(classId);
+      query += ` AND (s.class_id = ? OR EXISTS (SELECT 1 FROM class_students csf WHERE csf.student_id = s.id AND csf.class_id = ? AND csf.is_active = TRUE))`;
+      params.push(classId, classId);
     }
 
-    if (status !== undefined && status !== '') {
+    if (status !== undefined && status !== '' && status !== 'all') {
       query += ` AND s.is_active = ?`;
       params.push(status === 'true' || status === '1');
+    } else if (status === undefined || status === '') {
+      query += ` AND s.is_active = TRUE`;
     }
 
     if (req.user && req.user.role === 'TEACHER') {
-      query += ` AND (s.class_id IN (
-        SELECT tc.class_id FROM teacher_classes tc
-        JOIN teachers t ON tc.teacher_id = t.id
-        WHERE t.user_id = ?
-      ) OR s.id IN (
-        SELECT cs.student_id FROM class_students cs
-        JOIN teacher_classes tc ON cs.class_id = tc.class_id
-        JOIN teachers t ON tc.teacher_id = t.id
-        WHERE t.user_id = ? AND cs.is_active = TRUE
-      ))`;
-      params.push(req.user.id, req.user.id);
+      const { sql, params: accessParams } = await buildTeacherStudentAccessClause(req.user.id);
+      query += ` AND ${sql}`;
+      params.push(...accessParams);
     }
 
-    query += ` ORDER BY s.id DESC`;
+    query += ` GROUP BY s.id ORDER BY s.id DESC`;
 
     const [students] = await db.query(query, params);
-    res.json({ success: true, data: students });
+    const formattedStudents = students.map((stu) => {
+      const subjectIds = stu.assigned_subject_ids
+        ? String(stu.assigned_subject_ids)
+          .split(',')
+          .map((v) => Number(v))
+          .filter((v) => Number.isInteger(v) && v > 0)
+        : [];
+      return {
+        ...stu,
+        assigned_subject_ids: subjectIds,
+        subject_ids: subjectIds
+      };
+    });
+
+    res.json({ success: true, data: formattedStudents });
   } catch (err) {
     next(err);
   }
@@ -143,6 +149,25 @@ async function getStudentById(req, res, next) {
       });
     }
 
+    if (req.user && req.user.role === 'TEACHER') {
+      const allowed = await canTeacherAccessStudent(req.user.id, id);
+      if (!allowed) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied. Student is not in your assigned classes or subjects.'
+        });
+      }
+    }
+
+    const [studentSubjects] = await db.query(
+      `SELECT sub.id, sub.subject_code, sub.subject_name
+       FROM student_subjects ss
+       JOIN subjects sub ON ss.subject_id = sub.id
+       WHERE ss.student_id = ? AND sub.is_active = TRUE
+       ORDER BY sub.subject_code ASC`,
+      [id]
+    );
+
     // Attendance stats
     const [[stats]] = await db.query(
       `SELECT 
@@ -164,6 +189,8 @@ async function getStudentById(req, res, next) {
       success: true,
       data: {
         ...student,
+        subjects: studentSubjects,
+        subject_ids: studentSubjects.map((sub) => sub.id),
         stats: {
           totalSessions: total,
           present,
@@ -200,7 +227,8 @@ async function createStudent(req, res, next) {
       gender,
       address,
       admissionDate,
-      lowAttendanceThreshold
+      lowAttendanceThreshold,
+      subjectIds
     } = req.body;
 
     if (!fullName || !email || !studentId || !classId) {
@@ -212,8 +240,8 @@ async function createStudent(req, res, next) {
     }
 
     if (req.user && req.user.role === 'TEACHER') {
-      const assigned = await isClassAssignedToTeacher(req.user.id, classId);
-      if (!assigned) {
+      const { classIds } = await getTeacherAccessibleClassIds(req.user.id);
+      if (!classIds.includes(Number(classId))) {
         await connection.rollback();
         return res.status(403).json({
           success: false,
@@ -255,7 +283,7 @@ async function createStudent(req, res, next) {
          user_id, student_id, roll_number, class_id, parent_name, parent_phone,
          parent_email, date_of_birth, gender, address, admission_date,
          low_attendance_threshold, is_active, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, NOW())`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, NOW())`,
       [
         userId,
         studentId.trim(),
@@ -280,6 +308,21 @@ async function createStudent(req, res, next) {
        ON DUPLICATE KEY UPDATE is_active = TRUE`,
       [classId, newStudentId]
     );
+
+    // 3b. Assign student_subjects (explicit or inherited from class_subjects)
+    let effectiveSubjectIds = [];
+    if (Array.isArray(subjectIds) && subjectIds.length > 0) {
+      effectiveSubjectIds = subjectIds;
+    } else {
+      const [classSubjectRows] = await connection.query(
+        'SELECT subject_id FROM class_subjects WHERE class_id = ?',
+        [classId]
+      );
+      effectiveSubjectIds = classSubjectRows.map((row) => row.subject_id);
+    }
+    if (effectiveSubjectIds.length > 0) {
+      await replaceJunctionMappings(connection, 'student_subjects', 'student_id', 'subject_id', newStudentId, effectiveSubjectIds);
+    }
 
     // 4. Initialize face profile
     await connection.query(
@@ -320,6 +363,7 @@ async function createStudent(req, res, next) {
 }
 
 async function updateStudent(req, res, next) {
+  const connection = await db.getConnection();
   try {
     const { id } = req.params;
     const {
@@ -334,46 +378,50 @@ async function updateStudent(req, res, next) {
       gender,
       address,
       lowAttendanceThreshold,
-      isActive
+      isActive,
+      subjectIds
     } = req.body;
 
-    const [students] = await db.query('SELECT user_id, class_id FROM students WHERE id = ?', [id]);
+    const [students] = await connection.query('SELECT user_id, class_id FROM students WHERE id = ?', [id]);
     if (students.length === 0) {
       return res.status(404).json({ success: false, message: 'Student record not found.' });
     }
     const { user_id, class_id: oldClassId } = students[0];
 
     if (req.user && req.user.role === 'TEACHER') {
-      const canEditOld = await isClassAssignedToTeacher(req.user.id, oldClassId);
-      const canAssignNew = classId ? await isClassAssignedToTeacher(req.user.id, classId) : true;
+      const canEditOld = await canTeacherAccessStudent(req.user.id, id);
+      const { classIds } = await getTeacherAccessibleClassIds(req.user.id);
+      const canAssignNew = classId ? classIds.includes(Number(classId)) : true;
       if (!canEditOld || !canAssignNew) {
         return res.status(403).json({
           success: false,
-          message: 'You may only edit students in classes assigned to you.'
+          message: 'You may only edit students in classes or subjects assigned to you.'
         });
       }
     }
 
+    await connection.beginTransaction();
+
     // Update user info
     if (fullName !== undefined || phone !== undefined || isActive !== undefined) {
-      await db.query(
+      await connection.query(
         `UPDATE users 
          SET full_name = COALESCE(?, full_name),
              phone = COALESCE(?, phone),
              is_active = COALESCE(?, is_active)
          WHERE id = ?`,
-        [fullName, phone, isActive, user_id]
+        [fullName ?? null, phone ?? null, isActive ?? null, user_id]
       );
     }
 
     // Update student info
-    await db.query(
+    await connection.query(
       `UPDATE students
        SET roll_number = COALESCE(?, roll_number),
            class_id = COALESCE(?, class_id),
            parent_name = COALESCE(?, parent_name),
            parent_phone = COALESCE(?, parent_phone),
-           parent_email = COALESCE(?, parent_email) = COALESCE(?),
+           parent_email = COALESCE(?, parent_email),
            date_of_birth = COALESCE(?, date_of_birth),
            gender = COALESCE(?, gender),
            address = COALESCE(?, address),
@@ -381,29 +429,54 @@ async function updateStudent(req, res, next) {
            is_active = COALESCE(?, is_active)
        WHERE id = ?`,
       [
-        rollNumber,
-        classId,
-        parentName,
-        parentPhone,
-        parentEmail,
-        dateOfBirth,
-        gender,
-        address,
-        lowAttendanceThreshold,
-        isActive,
+        rollNumber ?? null,
+        classId ?? null,
+        parentName ?? null,
+        parentPhone ?? null,
+        parentEmail ?? null,
+        dateOfBirth || null,
+        gender ?? null,
+        address ?? null,
+        lowAttendanceThreshold ?? null,
+        isActive ?? null,
         id
       ]
     );
 
-    // If class changed, update class_students
+    // If class changed, deactivate old class_students row and activate new class_students row
     if (classId && Number(classId) !== Number(oldClassId)) {
-      await db.query(
+      await connection.query(
+        'UPDATE class_students SET is_active = FALSE WHERE student_id = ? AND class_id = ?',
+        [id, oldClassId]
+      );
+      await connection.query(
         `INSERT INTO class_students (class_id, student_id, joined_date, is_active, created_at)
          VALUES (?, ?, CURDATE(), TRUE, NOW())
          ON DUPLICATE KEY UPDATE is_active = TRUE`,
         [classId, id]
       );
     }
+
+    if (Array.isArray(subjectIds)) {
+      await replaceJunctionMappings(connection, 'student_subjects', 'student_id', 'subject_id', id, subjectIds);
+    } else if (classId && Number(classId) !== Number(oldClassId)) {
+      const [existingSubj] = await connection.query('SELECT id FROM student_subjects WHERE student_id = ? LIMIT 1', [id]);
+      if (existingSubj.length === 0) {
+        const [newClassSubjs] = await connection.query('SELECT subject_id FROM class_subjects WHERE class_id = ?', [classId]);
+        if (newClassSubjs.length > 0) {
+          await replaceJunctionMappings(
+            connection,
+            'student_subjects',
+            'student_id',
+            'subject_id',
+            id,
+            newClassSubjs.map((r) => r.subject_id)
+          );
+        }
+      }
+    }
+
+    await connection.commit();
 
     await logAudit({
       userId: req.user.id,
@@ -416,7 +489,10 @@ async function updateStudent(req, res, next) {
 
     res.json({ success: true, message: 'Student record updated successfully.' });
   } catch (err) {
+    try { await connection.rollback(); } catch (_) { }
     next(err);
+  } finally {
+    connection.release();
   }
 }
 
@@ -498,7 +574,7 @@ async function registerFaceStep(req, res, next) {
       });
     }
 
-    // Determine target student ID (Student can enroll themselves, Admin can enroll any student)
+    // Determine target student ID (Student can enroll themselves, Teacher can enroll assigned students, Admin can enroll any student)
     let targetStudentId = studentIdParam;
     if (req.user.role === 'STUDENT') {
       const [stu] = await db.query('SELECT id FROM students WHERE user_id = ?', [req.user.id]);
@@ -506,6 +582,14 @@ async function registerFaceStep(req, res, next) {
         return res.status(404).json({ success: false, message: 'Student profile not found.' });
       }
       targetStudentId = stu[0].id;
+    } else if (req.user.role === 'TEACHER') {
+      const allowed = await canTeacherAccessStudent(req.user.id, targetStudentId);
+      if (!allowed) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are only authorized to register biometrics for students in your assigned classes or subjects.'
+        });
+      }
     }
 
     const [profiles] = await db.query(
@@ -620,6 +704,14 @@ async function getFaceRegistrationStatus(req, res, next) {
         return res.status(404).json({ success: false, message: 'Student profile not found.' });
       }
       targetStudentId = stu[0].id;
+    } else if (req.user.role === 'TEACHER') {
+      const allowed = await canTeacherAccessStudent(req.user.id, targetStudentId);
+      if (!allowed) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied. Student is not in your assigned classes or subjects.'
+        });
+      }
     }
 
     const [profiles] = await db.query(

@@ -8,6 +8,7 @@ import { School, Plus, Edit2, Trash2, Users } from 'lucide-react';
 
 export default function ClassManagement() {
   const [classes, setClasses] = useState([]);
+  const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
@@ -17,15 +18,22 @@ export default function ClassManagement() {
     className: '',
     section: 'A',
     academicYear: '2026-2027',
-    semester: '5th Semester'
+    semester: '5th Semester',
+    subjectIds: []
   });
 
   const fetchClasses = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/classes');
+      const [res, subRes] = await Promise.all([
+        api.get('/classes'),
+        api.get('/subjects')
+      ]);
       if (res.data && res.data.success) {
-        setClasses(res.data.data);
+        setClasses(res.data.data || []);
+      }
+      if (subRes.data && subRes.data.success) {
+        setSubjects(subRes.data.data || []);
       }
     } catch (err) {
       showError('Failed to fetch class records.');
@@ -44,7 +52,8 @@ export default function ClassManagement() {
       className: '',
       section: 'A',
       academicYear: '2026-2027',
-      semester: '5th Semester'
+      semester: '5th Semester',
+      subjectIds: []
     });
     setModalOpen(true);
   };
@@ -55,9 +64,26 @@ export default function ClassManagement() {
       className: c.class_name,
       section: c.section,
       academicYear: c.academic_year,
-      semester: c.semester || ''
+      semester: c.semester || '',
+      subjectIds: Array.isArray(c.subject_ids)
+        ? c.subject_ids
+        : Array.isArray(c.assigned_subject_ids)
+        ? c.assigned_subject_ids
+        : []
     });
     setModalOpen(true);
+  };
+
+  const toggleClassSubject = (subjectId) => {
+    const idNum = Number(subjectId);
+    setFormData((prev) => {
+      const current = prev.subjectIds || [];
+      const exists = current.includes(idNum);
+      return {
+        ...prev,
+        subjectIds: exists ? current.filter((id) => id !== idNum) : [...current, idNum]
+      };
+    });
   };
 
   const handleSave = async (e) => {
@@ -114,6 +140,7 @@ export default function ClassManagement() {
                 <th>Academic Year</th>
                 <th>Semester</th>
                 <th>Enrolled Students</th>
+                <th>Subjects</th>
                 <th>Assigned Faculty</th>
                 <th>Actions</th>
               </tr>
@@ -135,6 +162,16 @@ export default function ClassManagement() {
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
                       <Users size={14} color="#059669" /> {c.student_count || 0} Students
                     </span>
+                  </td>
+                  <td>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#065f46' }}>
+                      {c.subject_count || 0} Subjects
+                    </div>
+                    {c.assigned_subjects && (
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', maxWidth: '220px', lineHeight: 1.3 }}>
+                        {c.assigned_subjects}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <span>{c.teacher_count || 0} Faculty</span>
@@ -221,6 +258,45 @@ export default function ClassManagement() {
               onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
               placeholder="5th Semester"
             />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">
+              Class Subjects ({(formData.subjectIds || []).length} selected)
+            </label>
+            <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '8px' }}>
+              Students enrolled in this class automatically inherit these subjects, allowing matching subject teachers to take attendance.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '8px', maxHeight: '180px', overflowY: 'auto' }}>
+              {subjects.map((sub) => {
+                const selected = (formData.subjectIds || []).includes(Number(sub.id));
+                return (
+                  <label
+                    key={sub.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: `1px solid ${selected ? '#10b981' : '#cbd5e1'}`,
+                      backgroundColor: selected ? '#ecfdf5' : '#ffffff',
+                      cursor: 'pointer',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      color: '#0f172a'
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => toggleClassSubject(sub.id)}
+                    />
+                    <span>{sub.subject_code} — {sub.subject_name}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
         </form>
       </Modal>

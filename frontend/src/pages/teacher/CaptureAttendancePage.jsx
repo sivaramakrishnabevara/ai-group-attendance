@@ -156,6 +156,27 @@ export default function CaptureAttendancePage() {
     loadMeta();
   }, []);
 
+  // Compute subjects valid for the currently selected class
+  const selectedClassObj = classes.find((c) => String(c.id) === String(selectedClassId));
+  const selectedClassSubjectIds = Array.isArray(selectedClassObj?.subject_ids)
+    ? selectedClassObj.subject_ids.map(Number)
+    : Array.isArray(selectedClassObj?.assigned_subject_ids)
+    ? selectedClassObj.assigned_subject_ids.map(Number)
+    : [];
+  const filteredSubjectsForClass =
+    selectedClassObj && selectedClassSubjectIds.length > 0
+      ? subjects.filter((s) => selectedClassSubjectIds.includes(Number(s.id)))
+      : subjects;
+  const availableSubjects = filteredSubjectsForClass.length > 0 ? filteredSubjectsForClass : subjects;
+
+  useEffect(() => {
+    if (activeSession || availableSubjects.length === 0) return;
+    const isCurrentValid = availableSubjects.some((s) => String(s.id) === String(selectedSubjectId));
+    if (!isCurrentValid) {
+      setSelectedSubjectId(availableSubjects[0].id);
+    }
+  }, [selectedClassId, classes, subjects, activeSession]);
+
   // Start new attendance session
   const handleStartSession = async () => {
     if (!selectedClassId || !selectedSubjectId) {
@@ -331,10 +352,10 @@ export default function CaptureAttendancePage() {
               onChange={(e) => setSelectedSubjectId(e.target.value)}
               className="form-select"
             >
-              {subjects.length === 0 ? (
+              {availableSubjects.length === 0 ? (
                 <option value="">No assigned subjects</option>
               ) : (
-                subjects.map((s) => (
+                availableSubjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.subject_code} - {s.subject_name}
                   </option>
@@ -346,7 +367,7 @@ export default function CaptureAttendancePage() {
           {!activeSession ? (
             <button
               onClick={handleStartSession}
-              disabled={classes.length === 0 || subjects.length === 0}
+              disabled={classes.length === 0 || availableSubjects.length === 0}
               className="btn btn-primary"
               style={{ height: '42px' }}
             >

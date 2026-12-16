@@ -62,7 +62,7 @@ export default function FaceRegistrationPage() {
           const res = await api.get(`/students/${stuId}/face-status`);
           if (res.data?.success) {
             const { profile, enrolledImages, isCompleted: done } = res.data.data;
-            setIsCompleted(done);
+            setIsCompleted(stepsState.every(Boolean));
 
             const stepsState = [false, false, false, false, false];
             const thumbs = ['', '', '', '', ''];
@@ -131,12 +131,16 @@ export default function FaceRegistrationPage() {
         updatedThumbs[currentStepIndex] = captureResult.dataUrl;
         setCapturedThumbnails(updatedThumbs);
 
-        if (res.data.isCompleted || currentStepIndex === 4) {
-          setIsCompleted(true);
+        const allFiveDone = updatedSteps.every(Boolean);
+        setIsCompleted(allFiveDone);
+        if (allFiveDone) {
           showSuccess('Congratulations! All 5 facial angles enrolled. Biometric profile completed!');
         } else {
-          // Advance to next pose
-          setCurrentStepIndex((prev) => Math.min(4, prev + 1));
+          // Advance to next incomplete pose
+          const nextAfterCurrent = updatedSteps.findIndex((done, i) => i > currentStepIndex && !done);
+          const firstIncomplete = updatedSteps.findIndex((done) => !done);
+          const targetIdx = nextAfterCurrent !== -1 ? nextAfterCurrent : (firstIncomplete !== -1 ? firstIncomplete : Math.min(4, currentStepIndex + 1));
+          setCurrentStepIndex(targetIdx);
         }
       }
     } catch (err) {
@@ -155,13 +159,22 @@ export default function FaceRegistrationPage() {
 
   return (
     <div className="page-wrapper" style={{ maxWidth: '1000px' }}>
-      <div className="page-header">
+      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
         <div>
           <h1 className="page-title">5-Pose Biometric Face Registration</h1>
           <p className="page-subtitle">
             To ensure reliable classroom recognition, enroll exactly 5 distinct facial angles using YuNet alignment and SFace embedding normalization.
           </p>
         </div>
+        {(user?.role === 'ADMIN' || user?.role === 'TEACHER') && (
+          <button
+            type="button"
+            onClick={() => navigate(user.role === 'ADMIN' ? '/admin/students' : '/teacher/students')}
+            className="btn btn-secondary btn-sm"
+          >
+            Back to Students
+          </button>
+        )}
       </div>
 
       {/* 5-Step Progress Stepper */}
@@ -362,11 +375,19 @@ export default function FaceRegistrationPage() {
                 <span>Biometric Enrollment Complete</span>
               </div>
               <button
-                onClick={() => navigate(user?.role === 'ADMIN' ? '/admin/students' : '/student/dashboard')}
+                onClick={() =>
+                  navigate(
+                    user?.role === 'ADMIN'
+                      ? '/admin/students'
+                      : user?.role === 'TEACHER'
+                      ? '/teacher/students'
+                      : '/student/dashboard'
+                  )
+                }
                 className="btn btn-primary"
                 style={{ width: '100%' }}
               >
-                Return to Dashboard <ArrowRight size={16} />
+                {user?.role === 'ADMIN' || user?.role === 'TEACHER' ? 'Done — Back to Students' : 'Return to Dashboard'} <ArrowRight size={16} />
               </button>
             </div>
           )}
